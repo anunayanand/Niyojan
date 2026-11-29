@@ -7,9 +7,11 @@ import {
   TouchableOpacity,
   RefreshControl,
   Alert,
+  Linking,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   User,
   Phone,
@@ -19,12 +21,16 @@ import {
   ArrowDownLeft,
   FileText,
   Clock,
-  ShieldAlert,
+  ShieldCheck,
+  Power,
+  ChevronRight,
 } from 'lucide-react-native';
 import { THEME, formatINR } from '../../src/constants/theme';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
-import { Badge } from '../../components/Badge';
+import { KPIStatCard } from '../../components/KPIStatCard';
+import { StatusBadge } from '../../components/StatusBadge';
+import { TransactionCard } from '../../components/TransactionCard';
 import { Button } from '../../components/Button';
 import { LoadingState } from '../../components/LoadingState';
 import { apiRequest } from '../../src/services/api';
@@ -34,6 +40,7 @@ type WorkerTab = 'overview' | 'attendance' | 'transactions' | 'details';
 export default function WorkerProfileScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<WorkerTab>('overview');
 
@@ -78,7 +85,9 @@ export default function WorkerProfileScreen() {
     return (
       <View style={styles.container}>
         <Header title="Worker Profile" showBack />
-        <Text style={{ textAlign: 'center', marginTop: 40 }}>Worker not found</Text>
+        <Text style={{ textAlign: 'center', marginTop: 40, color: THEME.colors.secondaryText }}>
+          Worker not found
+        </Text>
       </View>
     );
   }
@@ -86,237 +95,328 @@ export default function WorkerProfileScreen() {
   const designationName =
     typeof worker.designationId === 'object' ? worker.designationId?.name : 'Worker';
 
+  const initials = worker.name
+    ? worker.name
+        .split(' ')
+        .map((n: string) => n[0])
+        .slice(0, 2)
+        .join('')
+        .toUpperCase()
+    : 'W';
+
+  const handleCall = () => {
+    if (worker.phone) {
+      Linking.openURL(`tel:${worker.phone}`);
+    }
+  };
+
+  const toggleStatus = () => {
+    Alert.alert(
+      worker.isActive ? 'Deactivate Worker' : 'Activate Worker',
+      worker.isActive
+        ? 'Deactivating will exclude this worker from active daily attendance rolls.'
+        : 'Activating will include this worker in active workforce rolls.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: worker.isActive ? 'Deactivate' : 'Activate',
+          style: worker.isActive ? 'destructive' : 'default',
+          onPress: () => statusMutation.mutate(!worker.isActive),
+        },
+      ]
+    );
+  };
+
+  const tabs: { id: WorkerTab; label: string }[] = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'attendance', label: 'Attendance' },
+    { id: 'transactions', label: 'Ledger' },
+    { id: 'details', label: 'Details' },
+  ];
+
+  const bottomPadding = Math.max(insets.bottom, 16) + 40;
+
   return (
     <View style={styles.container}>
+      {/* Top Header */}
       <Header
         title={worker.name}
         subtitle={`Code: ${worker.workerCode} • ${designationName}`}
         showBack
         rightAction={
-          <Badge
+          <StatusBadge
+            status={worker.isActive ? 'active' : 'inactive'}
             label={worker.isActive ? 'Active' : 'Inactive'}
-            variant={worker.isActive ? 'success' : 'neutral'}
           />
         }
       />
 
-      {/* Profile Tabs */}
-      <View style={styles.tabsStrip}>
-        <TouchableOpacity
-          style={[styles.tabItem, activeTab === 'overview' && styles.tabItemActive]}
-          onPress={() => setActiveTab('overview')}
-        >
-          <Text style={[styles.tabText, activeTab === 'overview' && styles.tabTextActive]}>Overview</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tabItem, activeTab === 'attendance' && styles.tabItemActive]}
-          onPress={() => setActiveTab('attendance')}
-        >
-          <Text style={[styles.tabText, activeTab === 'attendance' && styles.tabTextActive]}>Attendance</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tabItem, activeTab === 'transactions' && styles.tabItemActive]}
-          onPress={() => setActiveTab('transactions')}
-        >
-          <Text style={[styles.tabText, activeTab === 'transactions' && styles.tabTextActive]}>Transactions</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tabItem, activeTab === 'details' && styles.tabItemActive]}
-          onPress={() => setActiveTab('details')}
-        >
-          <Text style={[styles.tabText, activeTab === 'details' && styles.tabTextActive]}>Details</Text>
-        </TouchableOpacity>
-      </View>
-
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding }]}
+        showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} />}
       >
-        {activeTab === 'overview' && (
-          <>
-            {/* Rates Overview */}
-            <Card style={styles.card}>
-              <View style={styles.ratesRow}>
-                <View style={styles.rateBox}>
-                  <Text style={styles.rateLabel}>Company Daily Rate</Text>
-                  <Text style={styles.rateVal}>{formatINR(worker.companyDailyRatePaise)}/day</Text>
-                </View>
-                <View style={styles.rateDivider} />
-                <View style={styles.rateBox}>
-                  <Text style={styles.rateLabel}>Worker Daily Wage</Text>
-                  <Text style={styles.rateVal}>{formatINR(worker.workerDailyWagePaise)}/day</Text>
-                </View>
-              </View>
-            </Card>
+        {/* Profile Card */}
+        <Card style={styles.profileCard}>
+          <View style={styles.profileTopRow}>
+            <View style={styles.avatarCircle}>
+              <Text style={styles.avatarText}>{initials}</Text>
+            </View>
 
-            {/* Financial Ledger Summary */}
-            <Card style={styles.card}>
-              <Text style={styles.cardTitle}>Financial Summary</Text>
-              <View style={styles.metricRow}>
-                <Text style={styles.metricLabel}>Total Earned Wages</Text>
-                <Text style={styles.metricVal}>{formatINR(financials?.totalEarnedWagesPaise || 0)}</Text>
-              </View>
-              <View style={styles.metricRow}>
-                <Text style={styles.metricLabel}>Salary Payments Received</Text>
-                <Text style={[styles.metricVal, { color: THEME.colors.success }]}>
-                  {formatINR(financials?.totalSalaryPaidPaise || 0)}
-                </Text>
-              </View>
-              <View style={styles.metricRow}>
-                <Text style={styles.metricLabel}>Advances Received</Text>
-                <Text style={[styles.metricVal, { color: THEME.colors.warning }]}>
-                  {formatINR(financials?.totalAdvancesPaise || 0)}
-                </Text>
-              </View>
-              <View style={styles.divider} />
-              <View style={styles.metricRow}>
-                <Text style={styles.metricLabel}>Total Money Received</Text>
-                <Text style={[styles.metricVal, { fontWeight: '700' }]}>
-                  {formatINR(financials?.totalReceivedPaise || 0)}
-                </Text>
-              </View>
-              <View style={styles.metricRow}>
-                <Text style={[styles.metricLabel, { fontWeight: '700', color: THEME.colors.primaryNavy }]}>
-                  Remaining Wages Due
-                </Text>
-                <Text style={[styles.metricVal, { color: THEME.colors.primaryBlue, fontSize: 16 }]}>
-                  {formatINR(financials?.remainingWagesPaise || 0)}
-                </Text>
-              </View>
-              {financials?.advanceBalancePaise > 0 ? (
-                <View style={styles.metricRow}>
-                  <Text style={[styles.metricLabel, { color: THEME.colors.warning }]}>
-                    Excess Advance Balance (Carried Forward)
-                  </Text>
-                  <Text style={[styles.metricVal, { color: THEME.colors.warning }]}>
-                    {formatINR(financials.advanceBalancePaise)}
-                  </Text>
-                </View>
+            <View style={styles.profileInfo}>
+              <Text style={styles.profileName}>{worker.name}</Text>
+              <Text style={styles.profileSub}>
+                ID: #{worker.workerCode} • {designationName}
+              </Text>
+
+              {worker.phone ? (
+                <TouchableOpacity
+                  style={styles.phoneChip}
+                  onPress={handleCall}
+                  activeOpacity={0.7}
+                >
+                  <Phone size={12} color={THEME.colors.primaryBlue} style={{ marginRight: 4 }} />
+                  <Text style={styles.phoneText}>{worker.phone}</Text>
+                </TouchableOpacity>
               ) : null}
-            </Card>
-
-            {/* Attendance Counts */}
-            <Card style={styles.card}>
-              <Text style={styles.cardTitle}>Attendance Summary</Text>
-              <View style={styles.statsRow}>
-                <View style={styles.statCol}>
-                  <Text style={[styles.statNum, { color: THEME.colors.success }]}>{attendanceStats?.presentDays || 0}</Text>
-                  <Text style={styles.statLabel}>Present</Text>
-                </View>
-                <View style={styles.statCol}>
-                  <Text style={[styles.statNum, { color: THEME.colors.warning }]}>{attendanceStats?.halfDays || 0}</Text>
-                  <Text style={styles.statLabel}>Half Days</Text>
-                </View>
-                <View style={styles.statCol}>
-                  <Text style={[styles.statNum, { color: THEME.colors.error }]}>{attendanceStats?.absentDays || 0}</Text>
-                  <Text style={styles.statLabel}>Absent</Text>
-                </View>
-                <View style={styles.statCol}>
-                  <Text style={[styles.statNum, { color: THEME.colors.primaryNavy }]}>{attendanceStats?.effectiveDays || 0}</Text>
-                  <Text style={styles.statLabel}>Effective Days</Text>
-                </View>
-              </View>
-            </Card>
-
-            {/* Action Buttons */}
-            <View style={styles.actionButtons}>
-              <Button
-                title="Pay Salary / Advance"
-                onPress={() => router.push(`/finance/record-payment?workerId=${worker._id}`)}
-                icon={<ArrowDownLeft size={18} color={THEME.colors.white} />}
-                style={{ flex: 1, marginRight: 8 }}
-              />
-              <Button
-                title="Statement"
-                variant="outline"
-                onPress={() => router.push(`/workers/statement?id=${worker._id}`)}
-                icon={<FileText size={18} color={THEME.colors.primaryNavy} />}
-                style={{ flex: 1, marginLeft: 8 }}
-              />
             </View>
-          </>
-        )}
-
-        {activeTab === 'attendance' && (
-          <View>
-            {attData?.data?.map((a: any) => (
-              <Card key={a._id} style={styles.listItem}>
-                <View style={styles.listHeader}>
-                  <Text style={styles.listTitle}>{a.date}</Text>
-                  <Badge
-                    label={a.status.replace('_', ' ')}
-                    variant={a.status === 'present' ? 'success' : a.status === 'half_day' ? 'warning' : 'error'}
-                    size="sm"
-                  />
-                </View>
-                <View style={styles.metricRow}>
-                  <Text style={styles.listSub}>Fraction: {a.attendanceFraction}</Text>
-                  <Text style={styles.listSub}>Wage: {formatINR(a.workerWagePaise)}</Text>
-                </View>
-                {a.notes ? <Text style={styles.notesText}>Note: {a.notes}</Text> : null}
-              </Card>
-            ))}
           </View>
-        )}
 
-        {activeTab === 'transactions' && (
-          <View>
-            {txData?.data?.map((tx: any) => (
-              <Card key={tx._id} style={styles.listItem}>
-                <View style={styles.listHeader}>
-                  <Text style={styles.listTitle}>{formatINR(tx.amountPaise)}</Text>
-                  <Badge
-                    label={tx.type.replace('_', ' ')}
-                    variant={tx.type === 'advance' ? 'warning' : tx.type === 'reversal' ? 'error' : 'success'}
-                    size="sm"
-                  />
-                </View>
-                <Text style={styles.listSub}>
-                  {tx.paymentMethod} • {tx.paymentDate?.split('T')[0]}
+          <View style={styles.profileActionsRow}>
+            <TouchableOpacity
+              style={styles.statementBtn}
+              onPress={() => router.push(`/workers/statement?workerId=${worker._id}`)}
+              activeOpacity={0.8}
+            >
+              <FileText size={14} color={THEME.colors.primaryNavy} style={{ marginRight: 6 }} />
+              <Text style={styles.statementBtnText}>Statement</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.statusToggleBtn,
+                worker.isActive ? styles.statusBtnActive : styles.statusBtnInactive,
+              ]}
+              onPress={toggleStatus}
+              activeOpacity={0.8}
+            >
+              <Power
+                size={14}
+                color={worker.isActive ? THEME.colors.danger : THEME.colors.success}
+                style={{ marginRight: 4 }}
+              />
+              <Text
+                style={[
+                  styles.statusToggleText,
+                  { color: worker.isActive ? THEME.colors.danger : THEME.colors.success },
+                ]}
+              >
+                {worker.isActive ? 'Deactivate' : 'Activate'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </Card>
+
+        {/* Segmented Navigation Tabs */}
+        <View style={styles.tabsContainer}>
+          {tabs.map((tab) => {
+            const isSelected = activeTab === tab.id;
+            return (
+              <TouchableOpacity
+                key={tab.id}
+                style={[styles.tabButton, isSelected && styles.tabButtonActive]}
+                onPress={() => setActiveTab(tab.id)}
+                activeOpacity={0.7}
+              >
+                <Text
+                  style={[styles.tabButtonText, isSelected && styles.tabButtonTextActive]}
+                >
+                  {tab.label}
                 </Text>
-                {tx.transactionReference ? (
-                  <Text style={styles.refText}>Ref: {tx.transactionReference}</Text>
-                ) : null}
-              </Card>
-            ))}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {/* Tab 1: Overview */}
+        {activeTab === 'overview' && (
+          <View style={styles.tabContent}>
+            {/* Financial Summary KPI Cards */}
+            <View style={styles.kpiRow}>
+              <KPIStatCard
+                label="Total Wages Accrued"
+                value={financials?.totalEarnedPaise || 0}
+                sublabel="Cumulative work earnings"
+                icon={<IndianRupee size={16} color={THEME.colors.primaryBlue} />}
+                iconBgColor={THEME.colors.lightBlue}
+              />
+              <KPIStatCard
+                label="Total Payments Received"
+                value={financials?.totalReceivedPaise || 0}
+                sublabel="Disbursed to date"
+                icon={<Wallet size={16} color={THEME.colors.success} />}
+                iconBgColor={THEME.colors.successBg}
+              />
+            </View>
+
+            <View style={styles.kpiRow}>
+              <KPIStatCard
+                label="Outstanding Wage Due"
+                value={financials?.outstandingWagePaise || 0}
+                sublabel={
+                  (financials?.outstandingWagePaise || 0) > 0
+                    ? 'Pending payout'
+                    : 'All settled'
+                }
+                icon={<Clock size={16} color={THEME.colors.danger} />}
+                iconBgColor={THEME.colors.dangerBg}
+                badgeText={(financials?.outstandingWagePaise || 0) > 0 ? 'Due' : 'Settled'}
+                badgeVariant={(financials?.outstandingWagePaise || 0) > 0 ? 'danger' : 'success'}
+              />
+              <KPIStatCard
+                label="Advance Balance"
+                value={financials?.advanceBalancePaise || 0}
+                sublabel="Carried forward advance"
+                icon={<ArrowDownLeft size={16} color={THEME.colors.warning} />}
+                iconBgColor={THEME.colors.warningBg}
+              />
+            </View>
+
+            {/* Quick Actions */}
+            <View style={styles.actionBtnRow}>
+              <Button
+                title="Pay Salary or Advance"
+                size="md"
+                onPress={() =>
+                  router.push(`/finance/record-payment?workerId=${worker._id}`)
+                }
+                style={{ flex: 1 }}
+              />
+            </View>
+
+            {/* Rate & Wage Snapshot */}
+            <Card style={styles.rateCard}>
+              <Text style={styles.rateCardTitle}>Contract & Daily Rates</Text>
+              <View style={styles.rateRow}>
+                <Text style={styles.rateLabel}>Company Daily Rate</Text>
+                <Text style={styles.rateVal}>
+                  {formatINR(worker.companyDailyRatePaise)}/day
+                </Text>
+              </View>
+              <View style={styles.rateDivider} />
+              <View style={styles.rateRow}>
+                <Text style={styles.rateLabel}>Worker Daily Wage</Text>
+                <Text style={styles.rateVal}>
+                  {formatINR(worker.workerDailyWagePaise)}/day
+                </Text>
+              </View>
+            </Card>
           </View>
         )}
 
-        {activeTab === 'details' && (
-          <Card style={styles.card}>
-            <Text style={styles.cardTitle}>Worker Details</Text>
-            <View style={styles.metricRow}>
-              <Text style={styles.metricLabel}>Worker Code</Text>
-              <Text style={styles.metricVal}>{worker.workerCode}</Text>
-            </View>
-            <View style={styles.metricRow}>
-              <Text style={styles.metricLabel}>Phone Number</Text>
-              <Text style={styles.metricVal}>{worker.phone}</Text>
-            </View>
-            <View style={styles.metricRow}>
-              <Text style={styles.metricLabel}>Designation</Text>
-              <Text style={styles.metricVal}>{designationName}</Text>
-            </View>
-            <View style={styles.metricRow}>
-              <Text style={styles.metricLabel}>Joining Date</Text>
-              <Text style={styles.metricVal}>{worker.joiningDate?.split('T')[0]}</Text>
-            </View>
-            {worker.notes ? (
-              <View style={{ marginTop: 8 }}>
-                <Text style={styles.metricLabel}>Notes:</Text>
-                <Text style={[styles.metricVal, { marginTop: 4 }]}>{worker.notes}</Text>
-              </View>
-            ) : null}
-
-            <View style={{ marginTop: 24 }}>
-              <Button
-                title={worker.isActive ? 'Deactivate Worker' : 'Activate Worker'}
-                variant={worker.isActive ? 'danger' : 'primary'}
-                onPress={() => statusMutation.mutate(!worker.isActive)}
-                loading={statusMutation.isPending}
+        {/* Tab 2: Attendance */}
+        {activeTab === 'attendance' && (
+          <View style={styles.tabContent}>
+            <View style={styles.kpiRow}>
+              <KPIStatCard
+                label="Days Present"
+                rawText={`${attendanceStats?.presentDays || 0}`}
+                sublabel="Full work days"
+                icon={<Calendar size={16} color={THEME.colors.success} />}
+                iconBgColor={THEME.colors.successBg}
+              />
+              <KPIStatCard
+                label="Days Absent"
+                rawText={`${attendanceStats?.absentDays || 0}`}
+                sublabel="Unexcused leaves"
+                icon={<Clock size={16} color={THEME.colors.danger} />}
+                iconBgColor={THEME.colors.dangerBg}
               />
             </View>
-          </Card>
+
+            <Card style={styles.rateCard}>
+              <Text style={styles.rateCardTitle}>Recent Attendance Log</Text>
+              {attData?.data?.length > 0 ? (
+                attData.data.slice(0, 10).map((att: any) => (
+                  <View key={att._id} style={styles.attRow}>
+                    <Text style={styles.attDate}>{att.date}</Text>
+                    <StatusBadge status={att.status} size="sm" />
+                  </View>
+                ))
+              ) : (
+                <Text style={styles.emptyText}>No attendance records found yet</Text>
+              )}
+            </Card>
+          </View>
+        )}
+
+        {/* Tab 3: Transactions / Ledger */}
+        {activeTab === 'transactions' && (
+          <View style={styles.tabContent}>
+            <View style={{ marginBottom: 10 }}>
+              <Button
+                title="+ Record Payment / Advance"
+                size="sm"
+                onPress={() =>
+                  router.push(`/finance/record-payment?workerId=${worker._id}`)
+                }
+              />
+            </View>
+
+            {txData?.data?.length > 0 ? (
+              txData.data.map((tx: any) => (
+                <TransactionCard
+                  key={tx._id}
+                  type={tx.type}
+                  title={tx.notes || (tx.type === 'advance' ? 'Advance Payment' : 'Wage Payout')}
+                  date={tx.date}
+                  amountPaise={tx.amountPaise}
+                  paymentMethod={tx.paymentMethod}
+                  status={tx.isReversed ? 'Reversed' : 'Completed'}
+                />
+              ))
+            ) : (
+              <Card style={{ padding: 24, alignItems: 'center' }}>
+                <Text style={styles.emptyText}>No transactions recorded for this worker</Text>
+              </Card>
+            )}
+          </View>
+        )}
+
+        {/* Tab 4: Details */}
+        {activeTab === 'details' && (
+          <View style={styles.tabContent}>
+            <Card style={styles.rateCard}>
+              <Text style={styles.rateCardTitle}>Employment Profile</Text>
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Worker Name</Text>
+                <Text style={styles.detailVal}>{worker.name}</Text>
+              </View>
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Worker Code</Text>
+                <Text style={styles.detailVal}>#{worker.workerCode}</Text>
+              </View>
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Designation</Text>
+                <Text style={styles.detailVal}>{designationName}</Text>
+              </View>
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Phone Number</Text>
+                <Text style={styles.detailVal}>{worker.phone || 'N/A'}</Text>
+              </View>
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Employment Status</Text>
+                <Text
+                  style={[
+                    styles.detailVal,
+                    { color: worker.isActive ? THEME.colors.success : THEME.colors.danger },
+                  ]}
+                >
+                  {worker.isActive ? 'Active' : 'Inactive'}
+                </Text>
+              </View>
+            </Card>
+          </View>
         )}
       </ScrollView>
     </View>
@@ -328,134 +428,207 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: THEME.colors.mainBackground,
   },
-  tabsStrip: {
+  scrollContent: {
+    paddingHorizontal: THEME.spacing.screenPadding,
+    paddingTop: 8,
+  },
+  profileCard: {
+    padding: 16,
+    marginBottom: 12,
+  },
+  profileTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  avatarCircle: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: THEME.colors.softBlueSurface,
+    borderWidth: 1.5,
+    borderColor: '#D8E5FB',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 14,
+  },
+  avatarText: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: THEME.colors.primaryNavy,
+  },
+  profileInfo: {
+    flex: 1,
+  },
+  profileName: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: THEME.colors.primaryNavy,
+  },
+  profileSub: {
+    fontSize: 12,
+    color: THEME.colors.secondaryText,
+    marginTop: 2,
+  },
+  phoneChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: THEME.colors.lightBlue,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    alignSelf: 'flex-start',
+    marginTop: 6,
+  },
+  phoneText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: THEME.colors.primaryBlue,
+  },
+  profileActionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: THEME.colors.border,
+  },
+  statementBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F1F5F9',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    flex: 1,
+  },
+  statementBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: THEME.colors.primaryNavy,
+  },
+  statusToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    flex: 1,
+  },
+  statusBtnActive: {
+    backgroundColor: '#FEE2E2',
+  },
+  statusBtnInactive: {
+    backgroundColor: '#DCFCE7',
+  },
+  statusToggleText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  tabsContainer: {
     flexDirection: 'row',
     backgroundColor: THEME.colors.white,
-    borderBottomWidth: 1,
-    borderBottomColor: THEME.colors.border,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    borderRadius: 14,
+    padding: 4,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    ...THEME.shadows.subtle,
   },
-  tabItem: {
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    borderRadius: 20,
-    backgroundColor: THEME.colors.mainBackground,
-    marginRight: 8,
+  tabButton: {
+    flex: 1,
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 10,
   },
-  tabItemActive: {
-    backgroundColor: THEME.colors.primaryNavy,
+  tabButtonActive: {
+    backgroundColor: THEME.colors.primaryBlue,
   },
-  tabText: {
+  tabButtonText: {
     fontSize: 12,
     fontWeight: '600',
     color: THEME.colors.secondaryText,
   },
-  tabTextActive: {
+  tabButtonTextActive: {
     color: THEME.colors.white,
+    fontWeight: '700',
   },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
+  tabContent: {
+    gap: 8,
   },
-  card: {
-    padding: 16,
-    marginBottom: 12,
+  kpiRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 4,
   },
-  cardTitle: {
-    fontSize: 15,
+  actionBtnRow: {
+    marginVertical: 6,
+  },
+  rateCard: {
+    padding: 14,
+    marginVertical: 4,
+  },
+  rateCardTitle: {
+    fontSize: 14,
     fontWeight: '700',
     color: THEME.colors.primaryNavy,
     marginBottom: 10,
   },
-  ratesRow: {
-    flexDirection: 'row',
-  },
-  rateBox: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  rateDivider: {
-    width: 1,
-    backgroundColor: THEME.colors.border,
-  },
-  rateLabel: {
-    fontSize: 11,
-    color: THEME.colors.secondaryText,
-    marginBottom: 4,
-  },
-  rateVal: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: THEME.colors.primaryNavy,
-  },
-  metricRow: {
+  rateRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingVertical: 6,
   },
-  metricLabel: {
-    fontSize: 13,
-    color: THEME.colors.primaryText,
-  },
-  metricVal: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: THEME.colors.primaryText,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: THEME.colors.border,
-    marginVertical: 6,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  statCol: {
-    alignItems: 'center',
-  },
-  statNum: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  statLabel: {
-    fontSize: 11,
+  rateLabel: {
+    fontSize: 12,
     color: THEME.colors.secondaryText,
-    marginTop: 2,
   },
-  actionButtons: {
-    flexDirection: 'row',
-    marginTop: 8,
-  },
-  listItem: {
-    padding: 14,
-    marginBottom: 8,
-  },
-  listHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  listTitle: {
-    fontSize: 14,
+  rateVal: {
+    fontSize: 13,
     fontWeight: '700',
     color: THEME.colors.primaryNavy,
   },
-  listSub: {
+  rateDivider: {
+    height: 1,
+    backgroundColor: THEME.colors.border,
+    marginVertical: 2,
+  },
+  attRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  attDate: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: THEME.colors.primaryNavy,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  detailLabel: {
     fontSize: 12,
     color: THEME.colors.secondaryText,
-    marginTop: 2,
   },
-  notesText: {
-    fontSize: 11,
+  detailVal: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: THEME.colors.primaryNavy,
+  },
+  emptyText: {
+    fontSize: 12,
     color: THEME.colors.secondaryText,
-    fontStyle: 'italic',
-    marginTop: 4,
-  },
-  refText: {
-    fontSize: 11,
-    color: THEME.colors.primaryBlue,
-    marginTop: 4,
+    textAlign: 'center',
+    paddingVertical: 12,
   },
 });

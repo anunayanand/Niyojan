@@ -1,7 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { THEME, formatINR } from '../src/constants/theme';
-import { Card } from './Card';
+import { THEME } from '../src/constants/theme';
+import { KPIStatCard } from './KPIStatCard';
 
 interface StatCardProps {
   title: string;
@@ -11,6 +10,7 @@ interface StatCardProps {
   icon?: React.ReactNode;
   variant?: 'primary' | 'success' | 'warning' | 'error' | 'neutral';
   onPress?: () => void;
+  fullWidth?: boolean;
 }
 
 export const StatCard: React.FC<StatCardProps> = ({
@@ -21,69 +21,33 @@ export const StatCard: React.FC<StatCardProps> = ({
   icon,
   variant = 'neutral',
   onPress,
+  fullWidth = false,
 }) => {
-  const getAccentColor = () => {
+  const getIconBgColor = () => {
     switch (variant) {
       case 'primary':
-        return THEME.colors.primaryBlue;
+        return THEME.colors.lightBlue;
       case 'success':
-        return THEME.colors.success;
+        return THEME.colors.successBg;
       case 'warning':
-        return THEME.colors.warning;
+        return THEME.colors.warningBg;
       case 'error':
-        return THEME.colors.error;
+        return THEME.colors.dangerBg;
       default:
-        return THEME.colors.primaryNavy;
+        return THEME.colors.softBlueSurface;
     }
   };
 
-  const content = (
-    <Card style={styles.card}>
-      <View style={styles.header}>
-        <Text style={styles.title} numberOfLines={1}>{title}</Text>
-        {icon && <View style={styles.icon}>{icon}</View>}
-      </View>
-      <Text style={[styles.value, { color: getAccentColor() }]} numberOfLines={1}>
-        {rawText !== undefined ? rawText : formatINR(value)}
-      </Text>
-      {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
-    </Card>
+  return (
+    <KPIStatCard
+      label={title}
+      value={value}
+      rawText={rawText}
+      sublabel={subtitle}
+      icon={icon}
+      iconBgColor={getIconBgColor()}
+      onPress={onPress}
+      fullWidth={fullWidth}
+    />
   );
-
-  if (onPress) {
-    return <TouchableOpacity onPress={onPress} activeOpacity={0.8}>{content}</TouchableOpacity>;
-  }
-
-  return content;
 };
-
-const styles = StyleSheet.create({
-  card: {
-    padding: THEME.spacing.md,
-    borderRadius: THEME.radius.card,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  title: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: THEME.colors.secondaryText,
-    flex: 1,
-  },
-  icon: {
-    marginLeft: 8,
-  },
-  value: {
-    fontSize: 20,
-    fontWeight: '700',
-  },
-  subtitle: {
-    fontSize: 11,
-    color: THEME.colors.secondaryText,
-    marginTop: 4,
-  },
-});

@@ -6,34 +6,61 @@ import {
   ScrollView,
   TouchableOpacity,
   Alert,
+  Modal,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as Print from 'expo-print';
 import {
+  User,
   FileSpreadsheet,
   FileText,
   Upload,
-  Calendar,
-  Download,
-  IndianRupee,
+  Lock,
+  KeyRound,
+  RefreshCw,
+  LogOut,
+  ChevronRight,
+  TrendingUp,
+  Wallet,
+  Building2,
   Users,
-  CheckCircle,
+  CheckCircle2,
+  X,
+  ShieldCheck,
+  Cpu,
+  Database,
 } from 'lucide-react-native';
 import { THEME, formatINR } from '../../../src/constants/theme';
-import { Header } from '../../../components/Header';
 import { Card } from '../../../components/Card';
 import { Button } from '../../../components/Button';
-import { LoadingState } from '../../../components/LoadingState';
+import { Input } from '../../../components/Input';
+import { StatusBadge } from '../../../components/StatusBadge';
+import { SectionHeader } from '../../../components/SectionHeader';
+import { useAuthStore } from '../../../src/store/authStore';
+import { SyncService } from '../../../src/services/syncService';
 import { apiRequest, API_BASE_URL } from '../../../src/services/api';
 
-export default function ReportsScreen() {
+export default function ProfileAndReportsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { admin, logout } = useAuthStore();
+
   const [filterPeriod, setFilterPeriod] = useState<'today' | 'this_month' | 'prev_month' | 'all'>('this_month');
-  const [exporting, setExporting] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+
+  // Change PIN modal state
+  const [showPinModal, setShowPinModal] = useState(false);
+  const [currentPin, setCurrentPin] = useState('');
+  const [newPin, setNewPin] = useState('');
+  const [pinLoading, setPinLoading] = useState(false);
 
   // Compute dates based on period
   const getDateRange = () => {
@@ -59,7 +86,7 @@ export default function ReportsScreen() {
 
   const { startDate, endDate } = getDateRange();
 
-  const { data: finData, isLoading, refetch } = useQuery({
+  const { data: finData, isLoading } = useQuery({
     queryKey: ['report-financials', startDate, endDate],
     queryFn: () => {
       let q = '/reports/financial-summary';
@@ -68,21 +95,18 @@ export default function ReportsScreen() {
     },
   });
 
-  const { data: attReportData } = useQuery({
-    queryKey: ['report-attendance', startDate, endDate],
-    queryFn: () => {
-      let q = '/reports/attendance';
-      if (startDate && endDate) q += `?startDate=${startDate}&endDate=${endDate}`;
-      return apiRequest(q);
-    },
+  const { data: workersData } = useQuery({
+    queryKey: ['workers-count-summary'],
+    queryFn: () => apiRequest('/workers?limit=100'),
   });
 
   const fin = finData?.data?.financials || {};
-  const att = attReportData?.data || { totalRecords: 0, workerSummary: [] };
+  const workers = workersData?.data || [];
+  const activeWorkersCount = workers.filter((w: any) => w.isActive).length;
 
   // Handle Excel Export (download & share)
   const handleExportExcel = async () => {
-    setExporting(true);
+    setExportingExcel(true);
     try {
       const downloadUrl = `${API_BASE_URL}/exports/excel`;
       const fileUri = `${FileSystem.cacheDirectory}Niyojan_Complete_Report_${Date.now()}.xlsx`;
@@ -96,12 +120,13 @@ export default function ReportsScreen() {
     } catch (err: any) {
       Alert.alert('Export Failed', err.message || 'Could not export Excel file');
     } finally {
-      setExporting(false);
+      setExportingExcel(false);
     }
   };
 
   // Handle PDF Statement generation
   const handlePrintPdf = async () => {
+    setExportingPdf(true);
     try {
       const html = `
         <!DOCTYPE html>
@@ -110,15 +135,15 @@ export default function ReportsScreen() {
           <meta charset="utf-8">
           <title>Financial Report - Niyojan</title>
           <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #172B4D; padding: 24px; }
+            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #172033; padding: 24px; background: #fff; }
             h1 { color: #173B70; margin-bottom: 4px; }
-            .subtitle { color: #64748B; font-size: 14px; margin-bottom: 24px; }
-            .card { border: 1px solid #E2E8F0; border-radius: 8px; padding: 16px; margin-bottom: 20px; }
+            .subtitle { color: #7B8496; font-size: 14px; margin-bottom: 24px; }
+            .card { border: 1px solid #E8EDF5; border-radius: 12px; padding: 18px; margin-bottom: 20px; }
             table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-            th, td { text-align: left; padding: 10px; border-bottom: 1px solid #E2E8F0; }
-            th { background-color: #F8FAFC; color: #173B70; font-size: 13px; }
+            th, td { text-align: left; padding: 10px; border-bottom: 1px solid #E8EDF5; }
+            th { background-color: #F7F9FD; color: #173B70; font-size: 13px; font-weight: 700; }
             .amount { text-align: right; font-weight: bold; }
-            .footer { margin-top: 30px; text-align: center; font-size: 11px; color: #64748B; }
+            .footer { margin-top: 30px; text-align: center; font-size: 11px; color: #7B8496; }
           </style>
         </head>
         <body>
@@ -126,7 +151,7 @@ export default function ReportsScreen() {
           <div class="subtitle">Complete Financial & Operational Performance Report</div>
           
           <div class="card">
-            <h3>Financial Summary (INR)</h3>
+            <h3>Financial Summary</h3>
             <table>
               <tr><td>Company Revenue Earned</td><td class="amount">${formatINR(fin.revenueEarnedPaise || 0)}</td></tr>
               <tr><td>Worker Wages Accrued</td><td class="amount">${formatINR(fin.workerWagesAccruedPaise || 0)}</td></tr>
@@ -148,111 +173,380 @@ export default function ReportsScreen() {
       await Print.printAsync({ html });
     } catch (err: any) {
       Alert.alert('PDF Error', err.message || 'Failed to print PDF');
+    } finally {
+      setExportingPdf(false);
     }
+  };
+
+  const handleSyncAll = async () => {
+    setSyncing(true);
+    try {
+      const res = await SyncService.syncPendingQueue();
+      Alert.alert(
+        'Offline Synchronization',
+        `Synced: ${res.synced}\nFailed: ${res.failed}\nConflicts: ${res.conflicts}`
+      );
+    } catch (err: any) {
+      Alert.alert('Sync Error', err.message || 'Synchronization failed');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleChangePin = async () => {
+    if (!newPin || newPin.length !== 4) {
+      Alert.alert('Invalid PIN', 'New PIN must be exactly 4 digits');
+      return;
+    }
+    setPinLoading(true);
+    try {
+      await apiRequest('/auth/change-pin', {
+        method: 'POST',
+        body: JSON.stringify({ currentPin, newPin }),
+      });
+      Alert.alert('Success', 'Your 4-digit UPI PIN has been updated successfully!');
+      setShowPinModal(false);
+      setCurrentPin('');
+      setNewPin('');
+    } catch (err: any) {
+      Alert.alert('Error', err.message || 'Failed to update PIN');
+    } finally {
+      setPinLoading(false);
+    }
+  };
+
+  const handleLogout = () => {
+    Alert.alert('Sign Out', 'Are you sure you want to log out of the administrator portal?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Log Out',
+        style: 'destructive',
+        onPress: async () => {
+          await logout();
+        },
+      },
+    ]);
   };
 
   return (
     <View style={styles.container}>
-      <Header
-        title="Reports & Analytics"
-        subtitle="10-Sheet Excel, PDF Statements & Imports"
-      />
-
-      {/* Date Filter Bar */}
-      <View style={styles.filterStrip}>
+      {/* Top Header with Safe Area Breathing Room */}
+      <View style={[styles.headerContainer, { paddingTop: Math.max(insets.top + 14, 28) }]}>
+        <View>
+          <Text style={styles.headerTitle}>Profile & Analytics</Text>
+          <Text style={styles.headerSubtitle}>System administration & reports</Text>
+        </View>
         <TouchableOpacity
-          style={[styles.filterChip, filterPeriod === 'today' && styles.filterChipActive]}
-          onPress={() => setFilterPeriod('today')}
+          style={styles.headerSyncButton}
+          onPress={handleSyncAll}
+          disabled={syncing}
         >
-          <Text style={[styles.filterText, filterPeriod === 'today' && styles.filterTextActive]}>Today</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.filterChip, filterPeriod === 'this_month' && styles.filterChipActive]}
-          onPress={() => setFilterPeriod('this_month')}
-        >
-          <Text style={[styles.filterText, filterPeriod === 'this_month' && styles.filterTextActive]}>This Month</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.filterChip, filterPeriod === 'prev_month' && styles.filterChipActive]}
-          onPress={() => setFilterPeriod('prev_month')}
-        >
-          <Text style={[styles.filterText, filterPeriod === 'prev_month' && styles.filterTextActive]}>Prev Month</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.filterChip, filterPeriod === 'all' && styles.filterChipActive]}
-          onPress={() => setFilterPeriod('all')}
-        >
-          <Text style={[styles.filterText, filterPeriod === 'all' && styles.filterTextActive]}>All Time</Text>
+          {syncing ? (
+            <ActivityIndicator size="small" color={THEME.colors.primaryNavy} />
+          ) : (
+            <RefreshCw size={20} color={THEME.colors.primaryNavy} />
+          )}
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Export & Import Action Buttons */}
-        <View style={styles.exportGrid}>
-          <TouchableOpacity style={styles.exportTile} onPress={handleExportExcel} disabled={exporting}>
-            <View style={[styles.tileIcon, { backgroundColor: '#DCFCE7' }]}>
-              <FileSpreadsheet size={24} color="#16A34A" />
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom, 12) + 96 },
+        ]}
+      >
+        {/* Administrator Profile Card (Learnova Reference) */}
+        <Card style={styles.profileCard}>
+          <View style={styles.profileRow}>
+            <View style={styles.avatarCircle}>
+              <Text style={styles.avatarText}>
+                {admin?.name ? admin.name.substring(0, 2).toUpperCase() : 'AD'}
+              </Text>
             </View>
-            <Text style={styles.tileTitle}>Export Excel</Text>
-            <Text style={styles.tileSub}>10 Structured Sheets</Text>
-          </TouchableOpacity>
+            <View style={styles.profileDetails}>
+              <Text style={styles.adminName}>{admin?.name || 'Administrator'}</Text>
+              <Text style={styles.adminEmail}>{admin?.email || 'admin@niyojan.com'}</Text>
+              <View style={styles.badgeRow}>
+                <StatusBadge status="active" label="Single Administrator" size="sm" />
+              </View>
+            </View>
+          </View>
+        </Card>
 
-          <TouchableOpacity style={styles.exportTile} onPress={handlePrintPdf}>
-            <View style={[styles.tileIcon, { backgroundColor: '#E0F2FE' }]}>
-              <FileText size={24} color="#0284C7" />
-            </View>
-            <Text style={styles.tileTitle}>Export PDF</Text>
-            <Text style={styles.tileSub}>Printable Statement</Text>
+        {/* Period Selector Strip */}
+        <View style={styles.filterStrip}>
+          <TouchableOpacity
+            style={[styles.filterChip, filterPeriod === 'today' && styles.filterChipActive]}
+            onPress={() => setFilterPeriod('today')}
+          >
+            <Text style={[styles.filterText, filterPeriod === 'today' && styles.filterTextActive]}>
+              Today
+            </Text>
           </TouchableOpacity>
-
-          <TouchableOpacity style={styles.exportTile} onPress={() => router.push('/reports/import')}>
-            <View style={[styles.tileIcon, { backgroundColor: '#FEF3C7' }]}>
-              <Upload size={24} color="#D97706" />
-            </View>
-            <Text style={styles.tileTitle}>Import Excel</Text>
-            <Text style={styles.tileSub}>Historical Workbook</Text>
+          <TouchableOpacity
+            style={[styles.filterChip, filterPeriod === 'this_month' && styles.filterChipActive]}
+            onPress={() => setFilterPeriod('this_month')}
+          >
+            <Text style={[styles.filterText, filterPeriod === 'this_month' && styles.filterTextActive]}>
+              This Month
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.filterChip, filterPeriod === 'prev_month' && styles.filterChipActive]}
+            onPress={() => setFilterPeriod('prev_month')}
+          >
+            <Text style={[styles.filterText, filterPeriod === 'prev_month' && styles.filterTextActive]}>
+              Prev Month
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.filterChip, filterPeriod === 'all' && styles.filterChipActive]}
+            onPress={() => setFilterPeriod('all')}
+          >
+            <Text style={[styles.filterText, filterPeriod === 'all' && styles.filterTextActive]}>
+              All Time
+            </Text>
           </TouchableOpacity>
         </View>
 
-        {/* Aggregated Performance Cards */}
-        {isLoading ? (
-          <LoadingState message="Generating reports..." />
-        ) : (
-          <>
-            <Text style={styles.sectionTitle}>Financial Performance</Text>
-            <Card style={styles.card}>
-              <View style={styles.metricRow}>
-                <Text style={styles.metricLabel}>Gross Margin</Text>
-                <Text style={[styles.metricVal, { color: THEME.colors.success }]}>{formatINR(fin.grossMarginPaise || 0)}</Text>
-              </View>
-              <View style={styles.metricRow}>
-                <Text style={styles.metricLabel}>Net Operating Profit</Text>
-                <Text style={[styles.metricVal, { color: THEME.colors.primaryBlue }]}>{formatINR(fin.netOperatingProfitPaise || 0)}</Text>
-              </View>
-              <View style={styles.metricRow}>
-                <Text style={styles.metricLabel}>Cash Position</Text>
-                <Text style={styles.metricVal}>{formatINR(fin.cashPositionPaise || 0)}</Text>
-              </View>
-            </Card>
+        {/* Executive Performance Summary Cards */}
+        <SectionHeader title="Financial Performance" subtitle="Real-time ledger aggregation" />
+        <View style={styles.kpiGrid}>
+          <Card style={styles.kpiBox}>
+            <View style={[styles.iconBox, { backgroundColor: '#ECFDF5' }]}>
+              <TrendingUp size={20} color={THEME.colors.success} />
+            </View>
+            <Text style={styles.kpiLabel}>Net Operating Profit</Text>
+            <Text style={[styles.kpiVal, { color: THEME.colors.success }]}>
+              {formatINR(fin.netOperatingProfitPaise || 0)}
+            </Text>
+          </Card>
 
-            <Text style={styles.sectionTitle}>Attendance Overview ({att.totalRecords} records)</Text>
-            <Card style={styles.card}>
-              {att.workerSummary?.slice(0, 5).map((w: any) => (
-                <View key={w.workerId} style={styles.workerRow}>
-                  <View>
-                    <Text style={styles.workerName}>{w.name}</Text>
-                    <Text style={styles.workerDes}>{w.designation} • {w.effectiveDays} days</Text>
-                  </View>
-                  <Text style={styles.workerEarned}>{formatINR(w.totalWorkerWagesPaise)}</Text>
-                </View>
-              ))}
-            </Card>
-          </>
-        )}
+          <Card style={styles.kpiBox}>
+            <View style={[styles.iconBox, { backgroundColor: '#F0F9FF' }]}>
+              <Wallet size={20} color={THEME.colors.primaryBlue} />
+            </View>
+            <Text style={styles.kpiLabel}>Cash Position</Text>
+            <Text style={[styles.kpiVal, { color: THEME.colors.primaryNavy }]}>
+              {formatINR(fin.cashPositionPaise || 0)}
+            </Text>
+          </Card>
+
+          <Card style={styles.kpiBox}>
+            <View style={[styles.iconBox, { backgroundColor: '#F2F7FF' }]}>
+              <Building2 size={20} color={THEME.colors.secondaryBlue} />
+            </View>
+            <Text style={styles.kpiLabel}>Company Revenue</Text>
+            <Text style={styles.kpiVal}>{formatINR(fin.revenueEarnedPaise || 0)}</Text>
+          </Card>
+
+          <Card style={styles.kpiBox}>
+            <View style={[styles.iconBox, { backgroundColor: '#EFF6FF' }]}>
+              <Users size={20} color={THEME.colors.primaryNavy} />
+            </View>
+            <Text style={styles.kpiLabel}>Active Workers</Text>
+            <Text style={styles.kpiVal}>{activeWorkersCount} Enrolled</Text>
+          </Card>
+        </View>
+
+        {/* Export & Import Hub */}
+        <SectionHeader title="Reports & Export Center" subtitle="Download and import workbooks" />
+        <View style={styles.exportGrid}>
+          <TouchableOpacity
+            style={styles.exportActionCard}
+            onPress={handleExportExcel}
+            disabled={exportingExcel}
+          >
+            <View style={[styles.exportIconBox, { backgroundColor: '#DCFCE7' }]}>
+              <FileSpreadsheet size={24} color="#16A34A" />
+            </View>
+            <View style={styles.exportInfo}>
+              <Text style={styles.exportActionTitle}>Export Excel</Text>
+              <Text style={styles.exportActionSub}>10 Structured Sheets</Text>
+            </View>
+            {exportingExcel ? (
+              <ActivityIndicator size="small" color="#16A34A" />
+            ) : (
+              <ChevronRight size={18} color={THEME.colors.secondaryText} />
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.exportActionCard}
+            onPress={handlePrintPdf}
+            disabled={exportingPdf}
+          >
+            <View style={[styles.exportIconBox, { backgroundColor: '#E0F2FE' }]}>
+              <FileText size={24} color="#0284C7" />
+            </View>
+            <View style={styles.exportInfo}>
+              <Text style={styles.exportActionTitle}>Export PDF</Text>
+              <Text style={styles.exportActionSub}>Printable Statement</Text>
+            </View>
+            {exportingPdf ? (
+              <ActivityIndicator size="small" color="#0284C7" />
+            ) : (
+              <ChevronRight size={18} color={THEME.colors.secondaryText} />
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.exportActionCard}
+            onPress={() => router.push('/reports/import')}
+          >
+            <View style={[styles.exportIconBox, { backgroundColor: '#FEF3C7' }]}>
+              <Upload size={24} color="#D97706" />
+            </View>
+            <View style={styles.exportInfo}>
+              <Text style={styles.exportActionTitle}>Import Excel</Text>
+              <Text style={styles.exportActionSub}>Historical records & data</Text>
+            </View>
+            <ChevronRight size={18} color={THEME.colors.secondaryText} />
+          </TouchableOpacity>
+        </View>
+
+        {/* Security & Settings Group */}
+        <SectionHeader title="Security & Authentication" subtitle="Access control & offline sync" />
+        <Card style={styles.settingsGroupCard}>
+          <TouchableOpacity style={styles.settingRow} onPress={() => setShowPinModal(true)}>
+            <View style={[styles.settingIconWrap, { backgroundColor: '#EFF6FF' }]}>
+              <Lock size={18} color={THEME.colors.primaryBlue} />
+            </View>
+            <View style={styles.settingTextWrap}>
+              <Text style={styles.settingTitle}>Change UPI PIN</Text>
+              <Text style={styles.settingDesc}>Update 4-digit quick unlock PIN</Text>
+            </View>
+            <ChevronRight size={18} color={THEME.colors.secondaryText} />
+          </TouchableOpacity>
+
+          <View style={styles.settingDivider} />
+
+          <TouchableOpacity
+            style={styles.settingRow}
+            onPress={() => router.push('/settings/change-password')}
+          >
+            <View style={[styles.settingIconWrap, { backgroundColor: '#F1F5F9' }]}>
+              <KeyRound size={18} color={THEME.colors.primaryNavy} />
+            </View>
+            <View style={styles.settingTextWrap}>
+              <Text style={styles.settingTitle}>Change Admin Password</Text>
+              <Text style={styles.settingDesc}>10+ character secure password</Text>
+            </View>
+            <ChevronRight size={18} color={THEME.colors.secondaryText} />
+          </TouchableOpacity>
+
+          <View style={styles.settingDivider} />
+
+          <TouchableOpacity style={styles.settingRow} onPress={handleSyncAll} disabled={syncing}>
+            <View style={[styles.settingIconWrap, { backgroundColor: '#EFF6FF' }]}>
+              <RefreshCw size={18} color={THEME.colors.primaryBlue} />
+            </View>
+            <View style={styles.settingTextWrap}>
+              <Text style={styles.settingTitle}>Offline SQLite Synchronization</Text>
+              <Text style={styles.settingDesc}>Push offline attendance queue</Text>
+            </View>
+            <ChevronRight size={18} color={THEME.colors.secondaryText} />
+          </TouchableOpacity>
+        </Card>
+
+        {/* System & Engine Information */}
+        <SectionHeader title="System Architecture" subtitle="Verified technology stack" />
+        <Card style={styles.infoCard}>
+          <View style={styles.infoLine}>
+            <View style={styles.infoLineLeft}>
+              <Cpu size={16} color={THEME.colors.secondaryText} />
+              <Text style={styles.infoLineLabel}>Framework Stack</Text>
+            </View>
+            <Text style={styles.infoLineVal}>Expo SDK 57 (RN 0.86)</Text>
+          </View>
+          <View style={styles.infoLine}>
+            <View style={styles.infoLineLeft}>
+              <Database size={16} color={THEME.colors.secondaryText} />
+              <Text style={styles.infoLineLabel}>Cloud Database</Text>
+            </View>
+            <Text style={styles.infoLineVal}>MongoDB Atlas (Mongoose)</Text>
+          </View>
+          <View style={styles.infoLine}>
+            <View style={styles.infoLineLeft}>
+              <ShieldCheck size={16} color={THEME.colors.secondaryText} />
+              <Text style={styles.infoLineLabel}>Offline Storage</Text>
+            </View>
+            <Text style={styles.infoLineVal}>Expo SQLite Next (Paise precision)</Text>
+          </View>
+        </Card>
+
+        {/* Sign Out Button */}
+        <Button
+          title="Sign Out of Portal"
+          onPress={handleLogout}
+          variant="danger"
+          size="lg"
+          icon={<LogOut size={18} color={THEME.colors.white} />}
+          style={styles.logoutButton}
+        />
       </ScrollView>
+
+      {/* Change UPI PIN Modal */}
+      <Modal visible={showPinModal} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <View style={styles.modalTitleRow}>
+                <View style={[styles.modalIconWrap, { backgroundColor: '#EFF6FF' }]}>
+                  <Lock size={20} color={THEME.colors.primaryBlue} />
+                </View>
+                <Text style={styles.modalHeading}>Change UPI PIN</Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowPinModal(false)}>
+                <X size={20} color={THEME.colors.secondaryText} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.modalDescription}>
+              Update your 4-digit numeric PIN used to quickly unlock the administrator portal.
+            </Text>
+
+            <Input
+              label="Current 4-Digit PIN"
+              placeholder="Enter current PIN"
+              value={currentPin}
+              onChangeText={setCurrentPin}
+              keyboardType="number-pad"
+              maxLength={4}
+              secureTextEntry
+              style={{ marginTop: 12 }}
+            />
+
+            <Input
+              label="New 4-Digit PIN"
+              placeholder="Enter new 4-digit PIN"
+              value={newPin}
+              onChangeText={setNewPin}
+              keyboardType="number-pad"
+              maxLength={4}
+              secureTextEntry
+              style={{ marginTop: 12 }}
+            />
+
+            <View style={styles.modalActions}>
+              <Button
+                title="Cancel"
+                variant="outline"
+                onPress={() => setShowPinModal(false)}
+                style={{ flex: 1, marginRight: 8 }}
+              />
+              <Button
+                title="Save PIN"
+                variant="primary"
+                onPress={handleChangePin}
+                loading={pinLoading}
+                style={{ flex: 1 }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -262,23 +556,95 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: THEME.colors.mainBackground,
   },
-  filterStrip: {
+  headerContainer: {
     flexDirection: 'row',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingBottom: 16,
     backgroundColor: THEME.colors.white,
     borderBottomWidth: 1,
     borderBottomColor: THEME.colors.border,
   },
+  headerTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: THEME.colors.primaryNavy,
+  },
+  headerSubtitle: {
+    fontSize: 13,
+    color: THEME.colors.secondaryText,
+    marginTop: 2,
+  },
+  headerSyncButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: THEME.colors.lightBlue,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+  },
+  profileCard: {
+    padding: 18,
+    marginBottom: 16,
+  },
+  profileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  avatarCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: THEME.colors.primaryNavy,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 16,
+    borderWidth: 2,
+    borderColor: THEME.colors.lightBlue,
+  },
+  avatarText: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: THEME.colors.white,
+  },
+  profileDetails: {
+    flex: 1,
+  },
+  adminName: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: THEME.colors.primaryNavy,
+  },
+  adminEmail: {
+    fontSize: 13,
+    color: THEME.colors.secondaryText,
+    marginTop: 2,
+  },
+  badgeRow: {
+    marginTop: 6,
+    alignSelf: 'flex-start',
+  },
+  filterStrip: {
+    flexDirection: 'row',
+    marginBottom: 16,
+  },
   filterChip: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    backgroundColor: THEME.colors.mainBackground,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    backgroundColor: THEME.colors.white,
     marginRight: 8,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
   },
   filterChipActive: {
     backgroundColor: THEME.colors.primaryNavy,
+    borderColor: THEME.colors.primaryNavy,
   },
   filterText: {
     fontSize: 12,
@@ -288,89 +654,177 @@ const styles = StyleSheet.create({
   filterTextActive: {
     color: THEME.colors.white,
   },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
-  },
-  exportGrid: {
+  kpiGrid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     marginBottom: 16,
   },
-  exportTile: {
-    flex: 1,
-    backgroundColor: THEME.colors.white,
-    borderRadius: THEME.radius.card,
-    padding: 12,
-    marginHorizontal: 4,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
+  kpiBox: {
+    width: '48%',
+    padding: 14,
+    marginBottom: 12,
   },
-  tileIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+  iconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
-  },
-  tileTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: THEME.colors.primaryNavy,
-  },
-  tileSub: {
-    fontSize: 10,
-    color: THEME.colors.secondaryText,
-    marginTop: 2,
-    textAlign: 'center',
-  },
-  sectionTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: THEME.colors.primaryNavy,
-    marginTop: 14,
-    marginBottom: 8,
-  },
-  card: {
-    padding: 14,
     marginBottom: 10,
   },
-  metricRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 6,
+  kpiLabel: {
+    fontSize: 12,
+    color: THEME.colors.secondaryText,
+    fontWeight: '500',
   },
-  metricLabel: {
-    fontSize: 13,
-    color: THEME.colors.primaryText,
-  },
-  metricVal: {
-    fontSize: 14,
+  kpiVal: {
+    fontSize: 16,
     fontWeight: '700',
+    color: THEME.colors.primaryNavy,
+    marginTop: 4,
   },
-  workerRow: {
+  exportGrid: {
+    marginBottom: 16,
+  },
+  exportActionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: THEME.colors.white,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    ...THEME.shadows.subtle,
+  },
+  exportIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 14,
+  },
+  exportInfo: {
+    flex: 1,
+  },
+  exportActionTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: THEME.colors.primaryNavy,
+  },
+  exportActionSub: {
+    fontSize: 12,
+    color: THEME.colors.secondaryText,
+    marginTop: 2,
+  },
+  settingsGroupCard: {
+    paddingVertical: 4,
+    paddingHorizontal: 16,
+    marginBottom: 16,
+  },
+  settingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+  },
+  settingIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 14,
+  },
+  settingTextWrap: {
+    flex: 1,
+  },
+  settingTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: THEME.colors.primaryNavy,
+  },
+  settingDesc: {
+    fontSize: 12,
+    color: THEME.colors.secondaryText,
+    marginTop: 2,
+  },
+  settingDivider: {
+    height: 1,
+    backgroundColor: THEME.colors.border,
+  },
+  infoCard: {
+    padding: 16,
+    marginBottom: 20,
+  },
+  infoLine: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
   },
-  workerName: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: THEME.colors.primaryNavy,
+  infoLineLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
-  workerDes: {
-    fontSize: 11,
-    color: THEME.colors.secondaryText,
-    marginTop: 2,
-  },
-  workerEarned: {
+  infoLineLabel: {
     fontSize: 13,
+    color: THEME.colors.secondaryText,
+    marginLeft: 8,
+  },
+  infoLineVal: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: THEME.colors.primaryNavy,
+  },
+  logoutButton: {
+    marginTop: 8,
+    marginBottom: 16,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  modalCard: {
+    backgroundColor: THEME.colors.white,
+    borderRadius: 20,
+    padding: 22,
+    ...THEME.shadows.card,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  modalTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  modalIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  modalHeading: {
+    fontSize: 18,
     fontWeight: '700',
     color: THEME.colors.primaryNavy,
+  },
+  modalDescription: {
+    fontSize: 13,
+    color: THEME.colors.secondaryText,
+    marginBottom: 12,
+    lineHeight: 18,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    marginTop: 20,
   },
 });

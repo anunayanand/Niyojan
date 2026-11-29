@@ -6,33 +6,38 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
-  FlatList,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Plus,
   ArrowUpRight,
   ArrowDownLeft,
   FileText,
   Receipt,
-  CheckCircle,
-  AlertCircle,
+  TrendingUp,
   Clock,
   Wallet,
+  IndianRupee,
+  ChevronRight,
 } from 'lucide-react-native';
 import { THEME, formatINR } from '../../../src/constants/theme';
-import { Header } from '../../../components/Header';
+import { AppHeader } from '../../../components/AppHeader';
 import { Card } from '../../../components/Card';
-import { Badge } from '../../../components/Badge';
-import { Button } from '../../../components/Button';
+import { KPIStatCard } from '../../../components/KPIStatCard';
+import { StatusBadge } from '../../../components/StatusBadge';
+import { TransactionCard } from '../../../components/TransactionCard';
+import { SectionHeader } from '../../../components/SectionHeader';
 import { LoadingState } from '../../../components/LoadingState';
+import { EmptyState } from '../../../components/EmptyState';
 import { apiRequest } from '../../../src/services/api';
 
 type FinanceTab = 'overview' | 'billings' | 'receipts' | 'worker_ledger' | 'expenses';
 
 export default function FinanceScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [activeTab, setActiveTab] = useState<FinanceTab>('overview');
 
   const { data: finData, isLoading: finLoading, refetch: refetchFin, isRefetching } = useQuery({
@@ -88,275 +93,418 @@ export default function FinanceScreen() {
   const workerTx: any[] = workerTxData?.data || [];
   const expenseSummary = expenseData?.data || { totalExpensesPaise: 0, categories: [] };
 
+  const tabs: { id: FinanceTab; label: string }[] = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'billings', label: 'Billing' },
+    { id: 'receipts', label: 'Receipts' },
+    { id: 'worker_ledger', label: 'Payouts' },
+    { id: 'expenses', label: 'Expenses' },
+  ];
+
+  const bottomPadding = Math.max(insets.bottom, 12) + 96;
+
   return (
     <View style={styles.container}>
-      <Header
+      {/* Top Safe Area Header */}
+      <AppHeader
         title="Finance"
-        subtitle="Single-Company Ledger & Profitability"
+        subtitle="Revenue, Cashflow & Profitability"
         rightAction={
-          <View style={{ flexDirection: 'row' }}>
-            <TouchableOpacity
-              style={styles.actionBtnHeader}
-              onPress={() => router.push('/finance/record-receipt')}
-            >
-              <ArrowUpRight size={18} color={THEME.colors.primaryNavy} />
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.actionBtnHeader, { marginLeft: 8 }]}
-              onPress={() => router.push('/finance/record-payment')}
-            >
-              <ArrowDownLeft size={18} color={THEME.colors.primaryNavy} />
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity
+            style={styles.headerBtn}
+            onPress={() => router.push('/finance/record-receipt')}
+            activeOpacity={0.8}
+          >
+            <Plus size={15} color={THEME.colors.white} strokeWidth={2.5} />
+            <Text style={styles.headerBtnText}>Receipt</Text>
+          </TouchableOpacity>
         }
       />
 
-      {/* Tabs Strip */}
-      <View style={styles.tabsStrip}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsContainer}>
-          <TouchableOpacity
-            style={[styles.tabItem, activeTab === 'overview' && styles.tabItemActive]}
-            onPress={() => setActiveTab('overview')}
-          >
-            <Text style={[styles.tabText, activeTab === 'overview' && styles.tabTextActive]}>Overview</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tabItem, activeTab === 'billings' && styles.tabItemActive]}
-            onPress={() => setActiveTab('billings')}
-          >
-            <Text style={[styles.tabText, activeTab === 'billings' && styles.tabTextActive]}>Billings ({billings.length})</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tabItem, activeTab === 'receipts' && styles.tabItemActive]}
-            onPress={() => setActiveTab('receipts')}
-          >
-            <Text style={[styles.tabText, activeTab === 'receipts' && styles.tabTextActive]}>Receipts ({receipts.length})</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tabItem, activeTab === 'worker_ledger' && styles.tabItemActive]}
-            onPress={() => setActiveTab('worker_ledger')}
-          >
-            <Text style={[styles.tabText, activeTab === 'worker_ledger' && styles.tabTextActive]}>Worker Ledger</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.tabItem, activeTab === 'expenses' && styles.tabItemActive]}
-            onPress={() => setActiveTab('expenses')}
-          >
-            <Text style={[styles.tabText, activeTab === 'expenses' && styles.tabTextActive]}>Expenses</Text>
-          </TouchableOpacity>
+      <View style={styles.tabBarWrapper}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tabScrollContent}
+        >
+          {tabs.map((tab) => {
+            const isSelected = activeTab === tab.id;
+            return (
+              <TouchableOpacity
+                key={tab.id}
+                style={[styles.tabChip, isSelected && styles.tabChipActive]}
+                onPress={() => setActiveTab(tab.id)}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.tabChipText, isSelected && styles.tabChipTextActive]}>
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding }]}
+        showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={handleRefreshAll} />}
       >
+        {/* ==================== TAB 1: OVERVIEW ==================== */}
         {activeTab === 'overview' && (
-          <>
-            {/* Profitability Card */}
-            <Card style={styles.card}>
-              <Text style={styles.cardTitle}>Operating Profit (Accrual Basis)</Text>
-              <View style={styles.metricRow}>
-                <Text style={styles.metricLabel}>Company Revenue Earned</Text>
-                <Text style={styles.metricVal}>{formatINR(fin.revenueEarnedPaise)}</Text>
+          <View style={styles.tabBlock}>
+            {/* Net Operating Profit Card */}
+            <Card style={styles.profitCard} variant="surface">
+              <View style={styles.profitHeaderRow}>
+                <View>
+                  <Text style={styles.profitOverheadLabel}>Net Operating Profit</Text>
+                  <Text
+                    style={[
+                      styles.profitAmount,
+                      {
+                        color:
+                          fin.netOperatingProfitPaise >= 0
+                            ? THEME.colors.success
+                            : THEME.colors.danger,
+                      },
+                    ]}
+                  >
+                    {formatINR(fin.netOperatingProfitPaise)}
+                  </Text>
+                </View>
+
+                <View
+                  style={[
+                    styles.profitBadge,
+                    {
+                      backgroundColor:
+                        fin.netOperatingProfitPaise >= 0
+                          ? THEME.colors.successBg
+                          : THEME.colors.dangerBg,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.profitBadgeText,
+                      {
+                        color:
+                          fin.netOperatingProfitPaise >= 0
+                            ? THEME.colors.success
+                            : THEME.colors.danger,
+                      },
+                    ]}
+                  >
+                    {fin.netOperatingProfitPaise >= 0 ? '+ Accrual Profit' : 'Deficit'}
+                  </Text>
+                </View>
               </View>
-              <View style={styles.metricRow}>
-                <Text style={styles.metricLabel}>Worker Wages Accrued</Text>
-                <Text style={[styles.metricVal, { color: THEME.colors.error }]}>- {formatINR(fin.workerWagesAccruedPaise)}</Text>
-              </View>
+
               <View style={styles.divider} />
-              <View style={styles.metricRow}>
-                <Text style={[styles.metricLabel, { fontWeight: '700' }]}>Gross Margin</Text>
-                <Text style={[styles.metricVal, { color: fin.grossMarginPaise >= 0 ? THEME.colors.success : THEME.colors.error }]}>
-                  {formatINR(fin.grossMarginPaise)}
-                </Text>
-              </View>
-              <View style={styles.metricRow}>
-                <Text style={styles.metricLabel}>Business Expenses Incurred</Text>
-                <Text style={[styles.metricVal, { color: THEME.colors.error }]}>- {formatINR(fin.businessExpensesPaise)}</Text>
-              </View>
-              <View style={styles.divider} />
-              <View style={styles.metricRow}>
-                <Text style={[styles.metricLabel, { fontWeight: '700', fontSize: 15 }]}>Net Operating Profit</Text>
-                <Text style={[styles.metricVal, { fontSize: 16, color: fin.netOperatingProfitPaise >= 0 ? THEME.colors.success : THEME.colors.error }]}>
-                  {formatINR(fin.netOperatingProfitPaise)}
-                </Text>
+
+              <View style={styles.profitBreakdownRow}>
+                <View style={styles.profitSubCol}>
+                  <Text style={styles.profitSubLabel}>Revenue Earned</Text>
+                  <Text style={styles.profitSubVal}>{formatINR(fin.revenueEarnedPaise)}</Text>
+                </View>
+
+                <View style={styles.profitSubCol}>
+                  <Text style={styles.profitSubLabel}>Wages Accrued</Text>
+                  <Text style={styles.profitSubVal}>{formatINR(fin.workerWagesAccruedPaise)}</Text>
+                </View>
+
+                <View style={styles.profitSubCol}>
+                  <Text style={styles.profitSubLabel}>Expenses Paid</Text>
+                  <Text style={styles.profitSubVal}>{formatINR(fin.businessExpensesPaise)}</Text>
+                </View>
               </View>
             </Card>
 
             {/* Cash Position Card */}
-            <Card style={[styles.card, { backgroundColor: THEME.colors.softBlueSurface, borderColor: '#D4E2FC' }]}>
-              <Text style={styles.cardTitle}>Cash Movement (Cash Basis)</Text>
-              <View style={styles.metricRow}>
-                <Text style={styles.metricLabel}>Company Receipts (Cash in)</Text>
-                <Text style={[styles.metricVal, { color: THEME.colors.success }]}>+ {formatINR(fin.companyReceiptsPaise)}</Text>
+            <Card style={styles.cashCard}>
+              <View style={styles.cashRow}>
+                <View>
+                  <Text style={styles.cashLabel}>Net Cash In Hand</Text>
+                  <Text
+                    style={[
+                      styles.cashAmount,
+                      {
+                        color:
+                          fin.cashPositionPaise >= 0
+                            ? THEME.colors.primaryBlue
+                            : THEME.colors.danger,
+                      },
+                    ]}
+                  >
+                    {formatINR(fin.cashPositionPaise)}
+                  </Text>
+                </View>
+                <View style={styles.cashIconWrap}>
+                  <Wallet size={22} color={THEME.colors.primaryBlue} />
+                </View>
               </View>
-              <View style={styles.metricRow}>
-                <Text style={styles.metricLabel}>Worker Payments & Advances (Cash out)</Text>
-                <Text style={[styles.metricVal, { color: THEME.colors.error }]}>- {formatINR(fin.workerPaymentsPaise + fin.advancesPaidPaise)}</Text>
-              </View>
-              <View style={styles.metricRow}>
-                <Text style={styles.metricLabel}>Expenses Paid (Cash out)</Text>
-                <Text style={[styles.metricVal, { color: THEME.colors.error }]}>- {formatINR(fin.businessExpensesPaise)}</Text>
-              </View>
-              <View style={styles.divider} />
-              <View style={styles.metricRow}>
-                <Text style={[styles.metricLabel, { fontWeight: '800', fontSize: 15 }]}>Net Cash Position</Text>
-                <Text style={[styles.metricVal, { fontSize: 16, color: fin.cashPositionPaise >= 0 ? THEME.colors.primaryBlue : THEME.colors.error }]}>
-                  {formatINR(fin.cashPositionPaise)}
-                </Text>
-              </View>
+              <Text style={styles.cashNote}>
+                Company Receipts ({formatINR(fin.companyReceiptsPaise)}) − Worker Payouts (
+                {formatINR(fin.workerPaymentsPaise + fin.advancesPaidPaise)}) − Expenses (
+                {formatINR(fin.businessExpensesPaise)})
+              </Text>
             </Card>
 
-            {/* Working Capital Balances */}
-            <Card style={styles.card}>
-              <Text style={styles.cardTitle}>Outstanding Balances</Text>
-              <View style={styles.metricRow}>
-                <Text style={styles.metricLabel}>Company Receivables (Owed to You)</Text>
-                <Text style={[styles.metricVal, { color: THEME.colors.warning }]}>{formatINR(fin.companyReceivablesPaise)}</Text>
-              </View>
-              <View style={styles.metricRow}>
-                <Text style={styles.metricLabel}>Worker Wages Remaining (Owed by You)</Text>
-                <Text style={[styles.metricVal, { color: THEME.colors.warning }]}>{formatINR(fin.outstandingWorkerWagesPaise)}</Text>
-              </View>
-              <View style={styles.metricRow}>
-                <Text style={styles.metricLabel}>Worker Advance Balance (Carried Forward)</Text>
-                <Text style={styles.metricVal}>{formatINR(fin.advanceBalancePaise)}</Text>
-              </View>
-            </Card>
-          </>
+            {/* Company Financials KPI Grid */}
+            <SectionHeader title="Company Receivables & Billing" />
+            <View style={styles.kpiRow}>
+              <KPIStatCard
+                label="Total Revenue"
+                value={fin.revenueEarnedPaise}
+                sublabel="Finalized company bills"
+                icon={<TrendingUp size={16} color={THEME.colors.primaryNavy} />}
+                iconBgColor={THEME.colors.lightBlue}
+                onPress={() => setActiveTab('billings')}
+              />
+              <KPIStatCard
+                label="Outstanding Due"
+                value={fin.companyReceivablesPaise}
+                sublabel="Pending from company"
+                icon={<Clock size={16} color={THEME.colors.warning} />}
+                iconBgColor={THEME.colors.warningBg}
+                badgeText={fin.companyReceivablesPaise > 0 ? 'Pending' : 'Clear'}
+                badgeVariant={fin.companyReceivablesPaise > 0 ? 'warning' : 'success'}
+                onPress={() => setActiveTab('billings')}
+              />
+            </View>
+
+            {/* Worker Wages & Payouts KPI Grid */}
+            <SectionHeader title="Workforce Wages & Payables" />
+            <View style={styles.kpiRow}>
+              <KPIStatCard
+                label="Outstanding Wages"
+                value={fin.outstandingWorkerWagesPaise}
+                sublabel="Remaining to pay staff"
+                icon={<Clock size={16} color={THEME.colors.danger} />}
+                iconBgColor={THEME.colors.dangerBg}
+                badgeText={fin.outstandingWorkerWagesPaise > 0 ? 'Due' : 'Settled'}
+                badgeVariant={fin.outstandingWorkerWagesPaise > 0 ? 'danger' : 'success'}
+                onPress={() => setActiveTab('worker_ledger')}
+              />
+              <KPIStatCard
+                label="Advances Disbursed"
+                value={fin.advancesPaidPaise}
+                sublabel={`Balance: ${formatINR(fin.advanceBalancePaise)}`}
+                icon={<ArrowDownLeft size={16} color={THEME.colors.primaryBlue} />}
+                iconBgColor={THEME.colors.softBlueSurface}
+                onPress={() => setActiveTab('worker_ledger')}
+              />
+            </View>
+          </View>
         )}
 
+        {/* ==================== TAB 2: COMPANY BILLING ==================== */}
         {activeTab === 'billings' && (
-          <View>
-            <Button
-              title="Generate New Billing Draft"
-              onPress={() => router.push('/finance/billing-detail')}
-              size="sm"
-              icon={<Plus size={16} color={THEME.colors.white} />}
-              style={{ marginBottom: 12 }}
-            />
-            {billings.map((b) => (
-              <Card key={b._id} style={styles.listItem}>
-                <View style={styles.listHeader}>
-                  <Text style={styles.listTitle}>{b.billingNumber}</Text>
-                  <Badge
-                    label={b.status}
-                    variant={
-                      b.status === 'paid'
-                        ? 'success'
-                        : b.status === 'partially_paid'
-                        ? 'warning'
-                        : b.status === 'finalized'
-                        ? 'info'
-                        : 'neutral'
-                    }
-                    size="sm"
-                  />
-                </View>
-                <Text style={styles.listSub}>Period: {b.periodStart} to {b.periodEnd}</Text>
-                <View style={styles.billingAmountsRow}>
-                  <View>
-                    <Text style={styles.smallLabel}>Billed</Text>
-                    <Text style={styles.amountBold}>{formatINR(b.totalAmountPaise)}</Text>
-                  </View>
-                  <View>
-                    <Text style={styles.smallLabel}>Received</Text>
-                    <Text style={[styles.amountBold, { color: THEME.colors.success }]}>{formatINR(b.totalReceivedPaise)}</Text>
-                  </View>
-                  <View>
-                    <Text style={styles.smallLabel}>Outstanding</Text>
-                    <Text style={[styles.amountBold, { color: THEME.colors.error }]}>{formatINR(b.outstandingPaise)}</Text>
-                  </View>
-                </View>
-              </Card>
-            ))}
+          <View style={styles.tabBlock}>
+            <View style={styles.subHeaderActionRow}>
+              <Text style={styles.listSectionTitle}>Company Billing Invoices ({billings.length})</Text>
+              <TouchableOpacity
+                style={styles.pillActionBtn}
+                onPress={() => router.push('/finance/billing-detail')}
+              >
+                <Plus size={13} color={THEME.colors.primaryBlue} style={{ marginRight: 4 }} />
+                <Text style={styles.pillActionText}>New Bill</Text>
+              </TouchableOpacity>
+            </View>
+
+            {billings.length > 0 ? (
+              billings.map((b) => (
+                <TouchableOpacity
+                  key={b._id}
+                  activeOpacity={0.8}
+                  onPress={() => router.push(`/finance/billing-detail?id=${b._id}`)}
+                >
+                  <Card style={styles.invoiceCard}>
+                    <View style={styles.invoiceTopRow}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.invoiceNum}>{b.billingNumber}</Text>
+                        <Text style={styles.invoiceDates}>
+                          {b.periodStart} to {b.periodEnd}
+                        </Text>
+                      </View>
+                      <StatusBadge status={b.status} size="sm" />
+                    </View>
+
+                    <View style={styles.invoiceDivider} />
+
+                    <View style={styles.invoiceBottomRow}>
+                      <View>
+                        <Text style={styles.invoiceAmountLabel}>Total Invoiced</Text>
+                        <Text style={styles.invoiceTotal}>{formatINR(b.totalAmountPaise)}</Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={styles.invoiceAmountLabel}>Outstanding</Text>
+                        <Text
+                          style={[
+                            styles.invoiceDue,
+                            {
+                              color:
+                                (b.outstandingAmountPaise || 0) > 0
+                                ? THEME.colors.danger
+                                : THEME.colors.success,
+                            },
+                          ]}
+                        >
+                          {formatINR(b.outstandingAmountPaise || 0)}
+                        </Text>
+                      </View>
+                    </View>
+                  </Card>
+                </TouchableOpacity>
+              ))
+            ) : (
+              <EmptyState
+                title="No Billing Invoices"
+                message="Generate your first company billing period from marked attendance."
+                actionLabel="Generate Bill"
+                onAction={() => router.push('/finance/billing-detail')}
+              />
+            )}
           </View>
         )}
 
+        {/* ==================== TAB 3: COMPANY RECEIPTS ==================== */}
         {activeTab === 'receipts' && (
-          <View>
-            <Button
-              title="Record Company Receipt"
-              onPress={() => router.push('/finance/record-receipt')}
-              size="sm"
-              icon={<ArrowUpRight size={16} color={THEME.colors.white} />}
-              style={{ marginBottom: 12 }}
-            />
-            {receipts.map((r) => (
-              <Card key={r._id} style={styles.listItem}>
-                <View style={styles.listHeader}>
-                  <Text style={styles.listTitle}>{formatINR(r.amountPaise)}</Text>
-                  <Badge label={r.paymentMethod} variant="info" size="sm" />
-                </View>
-                <Text style={styles.listSub}>Date: {r.paymentDate?.split('T')[0]}</Text>
-                {r.transactionReference ? (
-                  <Text style={styles.refText}>Ref/UTR: {r.transactionReference}</Text>
-                ) : null}
-                {r.allocations && r.allocations.length > 0 ? (
-                  <Text style={styles.allocText}>Allocated to {r.allocations.length} billing periods</Text>
-                ) : (
-                  <Text style={[styles.allocText, { color: THEME.colors.warning }]}>Unallocated Receipt</Text>
-                )}
-              </Card>
-            ))}
+          <View style={styles.tabBlock}>
+            <View style={styles.subHeaderActionRow}>
+              <Text style={styles.listSectionTitle}>Receipts Received ({receipts.length})</Text>
+              <TouchableOpacity
+                style={styles.pillActionBtn}
+                onPress={() => router.push('/finance/record-receipt')}
+              >
+                <Plus size={13} color={THEME.colors.primaryBlue} style={{ marginRight: 4 }} />
+                <Text style={styles.pillActionText}>Log Receipt</Text>
+              </TouchableOpacity>
+            </View>
+
+            {receipts.length > 0 ? (
+              receipts.map((r) => (
+                <TransactionCard
+                  key={r._id}
+                  type="company_receipt"
+                  title={r.notes || 'Company Payment Received'}
+                  subtitle={r.referenceNumber ? `Ref: ${r.referenceNumber}` : undefined}
+                  date={r.paymentDate}
+                  amountPaise={r.amountPaise}
+                  paymentMethod={r.paymentMethod}
+                  status="Received"
+                />
+              ))
+            ) : (
+              <EmptyState
+                title="No Receipts Recorded"
+                message="Log company installments, advances, and settled invoices."
+                actionLabel="Record Receipt"
+                onAction={() => router.push('/finance/record-receipt')}
+              />
+            )}
           </View>
         )}
 
+        {/* ==================== TAB 4: WORKER LEDGER ==================== */}
         {activeTab === 'worker_ledger' && (
-          <View>
-            <Button
-              title="Pay Worker / Advance"
-              onPress={() => router.push('/finance/record-payment')}
-              size="sm"
-              icon={<ArrowDownLeft size={16} color={THEME.colors.white} />}
-              style={{ marginBottom: 12 }}
-            />
-            {workerTx.map((tx) => {
-              const workerName = typeof tx.workerId === 'object' ? tx.workerId?.name : 'Worker';
-              return (
-                <Card key={tx._id} style={styles.listItem}>
-                  <View style={styles.listHeader}>
-                    <Text style={styles.listTitle}>{workerName}</Text>
-                    <Text style={[styles.amountBold, { color: tx.type === 'advance' ? THEME.colors.warning : THEME.colors.primaryNavy }]}>
-                      {formatINR(tx.amountPaise)}
-                    </Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
-                    <Badge
-                      label={tx.type.replace('_', ' ')}
-                      variant={tx.type === 'advance' ? 'warning' : 'success'}
-                      size="sm"
-                    />
-                    <Text style={[styles.listSub, { marginLeft: 8 }]}>{tx.paymentMethod} • {tx.paymentDate?.split('T')[0]}</Text>
-                  </View>
-                  {tx.transactionReference ? (
-                    <Text style={styles.refText}>Ref: {tx.transactionReference}</Text>
-                  ) : null}
-                </Card>
-              );
-            })}
+          <View style={styles.tabBlock}>
+            <View style={styles.subHeaderActionRow}>
+              <Text style={styles.listSectionTitle}>Worker Payouts & Advances ({workerTx.length})</Text>
+              <TouchableOpacity
+                style={styles.pillActionBtn}
+                onPress={() => router.push('/finance/record-payment')}
+              >
+                <Plus size={13} color={THEME.colors.primaryBlue} style={{ marginRight: 4 }} />
+                <Text style={styles.pillActionText}>Pay Worker</Text>
+              </TouchableOpacity>
+            </View>
+
+            {workerTx.length > 0 ? (
+              workerTx.map((tx) => {
+                const workerName =
+                  typeof tx.workerId === 'object' ? tx.workerId?.name : 'Worker';
+
+                return (
+                  <TransactionCard
+                    key={tx._id}
+                    type={tx.type}
+                    title={`${workerName} (${tx.type === 'advance' ? 'Advance' : 'Wage Payout'})`}
+                    subtitle={tx.notes || undefined}
+                    date={tx.date}
+                    amountPaise={tx.amountPaise}
+                    paymentMethod={tx.paymentMethod}
+                    status={tx.isReversed ? 'Reversed' : 'Completed'}
+                  />
+                );
+              })
+            ) : (
+              <EmptyState
+                title="No Payouts Yet"
+                message="Record salary disbursements and advances given to workers."
+                actionLabel="Pay Worker"
+                onAction={() => router.push('/finance/record-payment')}
+              />
+            )}
           </View>
         )}
 
+        {/* ==================== TAB 5: EXPENSES ==================== */}
         {activeTab === 'expenses' && (
-          <View>
-            <Button
-              title="Add Business Expense"
-              onPress={() => router.push('/finance/add-expense')}
-              size="sm"
-              icon={<Plus size={16} color={THEME.colors.white} />}
-              style={{ marginBottom: 12 }}
-            />
-            <Card style={styles.card}>
-              <Text style={styles.cardTitle}>Total Expenses: {formatINR(expenseSummary.totalExpensesPaise)}</Text>
-              {expenseSummary.categories?.map((cat: any) => (
-                <View key={cat.categoryId} style={styles.metricRow}>
-                  <Text style={styles.metricLabel}>{cat.name} ({cat.count})</Text>
-                  <Text style={styles.metricVal}>{formatINR(cat.amountPaise)}</Text>
+          <View style={styles.tabBlock}>
+            <View style={styles.subHeaderActionRow}>
+              <Text style={styles.listSectionTitle}>Operational Expenses</Text>
+              <TouchableOpacity
+                style={styles.pillActionBtn}
+                onPress={() => router.push('/finance/add-expense')}
+              >
+                <Plus size={13} color={THEME.colors.primaryBlue} style={{ marginRight: 4 }} />
+                <Text style={styles.pillActionText}>Add Expense</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Total Expense Card */}
+            <Card style={styles.cashCard}>
+              <View style={styles.cashRow}>
+                <View>
+                  <Text style={styles.cashLabel}>Total Recorded Expenses</Text>
+                  <Text style={[styles.cashAmount, { color: THEME.colors.danger }]}>
+                    {formatINR(expenseSummary.totalExpensesPaise)}
+                  </Text>
                 </View>
-              ))}
+                <TouchableOpacity
+                  style={styles.viewAllExpensesBtn}
+                  onPress={() => router.push('/finance/expenses')}
+                >
+                  <Text style={styles.viewAllExpensesText}>Manage Categories →</Text>
+                </TouchableOpacity>
+              </View>
             </Card>
+
+            <SectionHeader title="Category Breakdown" />
+            {expenseSummary.categories?.length > 0 ? (
+              expenseSummary.categories.map((cat: any, idx: number) => (
+                <Card key={idx} style={styles.categoryCard}>
+                  <View style={styles.categoryRow}>
+                    <View style={styles.categoryIconWrap}>
+                      <Receipt size={16} color={THEME.colors.warning} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.categoryName}>{cat.name}</Text>
+                      <Text style={styles.categorySub}>{cat.count} recorded</Text>
+                    </View>
+                    <Text style={styles.categoryAmount}>{formatINR(cat.totalPaise)}</Text>
+                  </View>
+                </Card>
+              ))
+            ) : (
+              <EmptyState
+                title="No Business Expenses"
+                message="Record fuel, material, and site management expenses."
+                actionLabel="Add Expense"
+                onAction={() => router.push('/finance/add-expense')}
+              />
+            )}
           </View>
         )}
       </ScrollView>
@@ -369,121 +517,259 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: THEME.colors.mainBackground,
   },
-  actionBtnHeader: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: THEME.colors.softBlueSurface,
+  headerBtn: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: THEME.colors.primaryBlue,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 14,
+    gap: 4,
+    ...THEME.shadows.subtle,
   },
-  tabsStrip: {
+  headerBtnText: {
+    color: THEME.colors.white,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  tabBarWrapper: {
+    paddingHorizontal: THEME.spacing.screenPadding,
+    marginBottom: 8,
+  },
+  tabScrollContent: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  tabChip: {
     backgroundColor: THEME.colors.white,
-    borderBottomWidth: 1,
-    borderBottomColor: THEME.colors.border,
-  },
-  tabsContainer: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  tabItem: {
-    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
     paddingHorizontal: 14,
+    paddingVertical: 7,
     borderRadius: 20,
-    backgroundColor: THEME.colors.mainBackground,
-    marginRight: 8,
+    ...THEME.shadows.subtle,
   },
-  tabItemActive: {
-    backgroundColor: THEME.colors.primaryNavy,
+  tabChipActive: {
+    backgroundColor: THEME.colors.primaryBlue,
+    borderColor: THEME.colors.primaryBlue,
   },
-  tabText: {
+  tabChipText: {
     fontSize: 12,
     fontWeight: '600',
     color: THEME.colors.secondaryText,
   },
-  tabTextActive: {
+  tabChipTextActive: {
     color: THEME.colors.white,
+    fontWeight: '700',
   },
   scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
+    paddingHorizontal: THEME.spacing.screenPadding,
+    paddingTop: 4,
   },
-  card: {
-    padding: 16,
-    marginBottom: 12,
+  tabBlock: {
+    gap: 6,
   },
-  cardTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: THEME.colors.primaryNavy,
-    marginBottom: 12,
+  profitCard: {
+    padding: 18,
+    marginVertical: 4,
   },
-  metricRow: {
+  profitHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 6,
+    alignItems: 'flex-start',
   },
-  metricLabel: {
-    fontSize: 13,
-    color: THEME.colors.primaryText,
+  profitOverheadLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: THEME.colors.secondaryText,
+    marginBottom: 4,
   },
-  metricVal: {
-    fontSize: 14,
+  profitAmount: {
+    fontSize: 26,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+  },
+  profitBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  profitBadgeText: {
+    fontSize: 11,
     fontWeight: '700',
-    color: THEME.colors.primaryText,
   },
   divider: {
     height: 1,
-    backgroundColor: THEME.colors.border,
-    marginVertical: 6,
+    backgroundColor: '#D8E5FB',
+    marginVertical: 14,
   },
-  listItem: {
-    padding: 14,
-    marginBottom: 8,
+  profitBreakdownRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
   },
-  listHeader: {
+  profitSubCol: {
+    flex: 1,
+  },
+  profitSubLabel: {
+    fontSize: 11,
+    color: THEME.colors.secondaryText,
+    fontWeight: '500',
+  },
+  profitSubVal: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: THEME.colors.primaryNavy,
+    marginTop: 3,
+  },
+  cashCard: {
+    padding: 16,
+    marginVertical: 4,
+  },
+  cashRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    marginBottom: 6,
   },
-  listTitle: {
+  cashLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: THEME.colors.secondaryText,
+  },
+  cashAmount: {
+    fontSize: 22,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  cashIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: THEME.colors.lightBlue,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cashNote: {
+    fontSize: 10,
+    color: THEME.colors.secondaryText,
+    lineHeight: 14,
+    marginTop: 4,
+  },
+  viewAllExpensesBtn: {
+    backgroundColor: THEME.colors.lightBlue,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  viewAllExpensesText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: THEME.colors.primaryBlue,
+  },
+  kpiRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 4,
+  },
+  subHeaderActionRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginVertical: 8,
+  },
+  listSectionTitle: {
     fontSize: 15,
     fontWeight: '700',
     color: THEME.colors.primaryNavy,
   },
-  listSub: {
-    fontSize: 12,
+  pillActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: THEME.colors.lightBlue,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+  },
+  pillActionText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: THEME.colors.primaryBlue,
+  },
+  invoiceCard: {
+    padding: 14,
+    marginVertical: 4,
+  },
+  invoiceTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  invoiceNum: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: THEME.colors.primaryNavy,
+  },
+  invoiceDates: {
+    fontSize: 11,
     color: THEME.colors.secondaryText,
     marginTop: 2,
   },
-  billingAmountsRow: {
+  invoiceDivider: {
+    height: 1,
+    backgroundColor: THEME.colors.border,
+    marginVertical: 10,
+  },
+  invoiceBottomRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    backgroundColor: THEME.colors.mainBackground,
-    borderRadius: 8,
-    padding: 10,
-    marginTop: 10,
+    alignItems: 'center',
   },
-  smallLabel: {
-    fontSize: 11,
+  invoiceAmountLabel: {
+    fontSize: 10,
     color: THEME.colors.secondaryText,
   },
-  amountBold: {
-    fontSize: 13,
-    fontWeight: '700',
+  invoiceTotal: {
+    fontSize: 15,
+    fontWeight: '800',
     color: THEME.colors.primaryNavy,
     marginTop: 2,
   },
-  refText: {
-    fontSize: 11,
-    color: THEME.colors.primaryBlue,
-    marginTop: 4,
+  invoiceDue: {
+    fontSize: 15,
+    fontWeight: '800',
+    marginTop: 2,
   },
-  allocText: {
-    fontSize: 11,
-    color: THEME.colors.success,
-    marginTop: 4,
-    fontWeight: '500',
+  categoryCard: {
+    padding: 12,
+    marginVertical: 3,
+  },
+  categoryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  categoryIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: THEME.colors.warningBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  categoryName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: THEME.colors.primaryNavy,
+  },
+  categorySub: {
+    fontSize: 10,
+    color: THEME.colors.secondaryText,
+    marginTop: 1,
+  },
+  categoryAmount: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: THEME.colors.primaryNavy,
   },
 });

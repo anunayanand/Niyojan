@@ -3,7 +3,7 @@ import { View, ViewProps, StyleSheet } from 'react-native';
 import { THEME } from '../src/constants/theme';
 
 interface CardProps extends ViewProps {
-  variant?: 'elevated' | 'flat' | 'surface';
+  variant?: 'elevated' | 'flat' | 'surface' | 'highlight';
   children: React.ReactNode;
 }
 
@@ -19,6 +19,8 @@ export const Card: React.FC<CardProps> = ({
         return styles.surface;
       case 'flat':
         return styles.flat;
+      case 'highlight':
+        return styles.highlight;
       default:
         return styles.elevated;
     }
@@ -34,18 +36,14 @@ export const Card: React.FC<CardProps> = ({
 const styles = StyleSheet.create({
   base: {
     borderRadius: THEME.radius.card,
-    padding: THEME.spacing.lg,
-    marginVertical: THEME.spacing.sm,
+    padding: 16,
+    marginVertical: 6,
   },
   elevated: {
     backgroundColor: THEME.colors.white,
     borderWidth: 1,
     borderColor: THEME.colors.border,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
+    ...THEME.shadows.card,
   },
   flat: {
     backgroundColor: THEME.colors.white,
@@ -53,8 +51,13 @@ const styles = StyleSheet.create({
     borderColor: THEME.colors.border,
   },
   surface: {
-    backgroundColor: THEME.colors.softBlueSurface,
+    backgroundColor: THEME.colors.lightBlue,
     borderWidth: 1,
-    borderColor: '#D4E2FC',
+    borderColor: '#D8E5FB',
+  },
+  highlight: {
+    backgroundColor: THEME.colors.softBlueSurface,
+    borderWidth: 1.5,
+    borderColor: THEME.colors.secondaryBlue,
   },
 });

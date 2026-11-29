@@ -6,26 +6,33 @@ import { Button } from './Button';
 interface EmptyStateProps {
   title: string;
   description?: string;
+  message?: string;
   icon?: React.ReactNode;
   actionTitle?: string;
+  actionLabel?: string;
   onAction?: () => void;
 }
 
 export const EmptyState: React.FC<EmptyStateProps> = ({
   title,
   description,
+  message,
   icon,
   actionTitle,
+  actionLabel,
   onAction,
 }) => {
+  const displayText = description || message;
+  const buttonTitle = actionTitle || actionLabel;
+
   return (
     <View style={styles.container}>
       {icon && <View style={styles.iconContainer}>{icon}</View>}
       <Text style={styles.title}>{title}</Text>
-      {description && <Text style={styles.description}>{description}</Text>}
-      {actionTitle && onAction && (
+      {displayText && <Text style={styles.description}>{displayText}</Text>}
+      {buttonTitle && onAction && (
         <Button
-          title={actionTitle}
+          title={buttonTitle}
           onPress={onAction}
           style={styles.actionBtn}
           size="sm"
@@ -48,19 +55,20 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 16,
-    fontWeight: '600',
-    color: THEME.colors.primaryText,
+    fontWeight: '700',
+    color: THEME.colors.primaryNavy,
     textAlign: 'center',
   },
   description: {
     fontSize: 13,
     color: THEME.colors.secondaryText,
     textAlign: 'center',
-    marginTop: 4,
+    marginTop: 6,
     marginBottom: 16,
     maxWidth: 280,
+    lineHeight: 18,
   },
   actionBtn: {
-    marginTop: 8,
+    minWidth: 120,
   },
 });

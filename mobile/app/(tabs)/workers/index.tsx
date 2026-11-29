@@ -6,24 +6,27 @@ import {
   FlatList,
   TouchableOpacity,
   RefreshControl,
+  TextInput,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Search, Filter, Phone, User } from 'lucide-react-native';
-import { THEME, formatINR } from '../../../src/constants/theme';
-import { Header } from '../../../components/Header';
-import { Card } from '../../../components/Card';
-import { Badge } from '../../../components/Badge';
-import { Input } from '../../../components/Input';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Plus, Search, X, Users, UserCheck, UserX } from 'lucide-react-native';
+import { THEME } from '../../../src/constants/theme';
+import { AppHeader } from '../../../components/AppHeader';
+import { WorkerCard } from '../../../components/WorkerCard';
 import { LoadingState } from '../../../components/LoadingState';
 import { EmptyState } from '../../../components/EmptyState';
 import { apiRequest } from '../../../src/services/api';
 import { IWorker } from '../../../src/types';
 
+type FilterType = 'all' | 'active' | 'inactive';
+
 export default function WorkersScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [search, setSearch] = useState('');
-  const [filterActive, setFilterActive] = useState<string>('all'); // 'all', 'active', 'inactive'
+  const [filterActive, setFilterActive] = useState<FilterType>('all');
 
   const { data, isLoading, error, refetch, isRefetching } = useQuery({
     queryKey: ['workers-list', search, filterActive],
@@ -37,126 +40,112 @@ export default function WorkersScreen() {
 
   const workers: IWorker[] = data?.data || [];
 
-  const renderWorkerCard = ({ item }: { item: IWorker }) => {
-    const designationName =
-      typeof item.designationId === 'object' ? item.designationId?.name : 'Worker';
+  const filterChips: { id: FilterType; label: string; count?: number }[] = [
+    { id: 'all', label: 'All Workers', count: workers.length },
+    { id: 'active', label: 'Active' },
+    { id: 'inactive', label: 'Inactive' },
+  ];
 
-    return (
-      <TouchableOpacity
-        activeOpacity={0.8}
-        onPress={() => router.push(`/workers/${item._id}`)}
-      >
-        <Card style={styles.card}>
-          <View style={styles.cardHeader}>
-            <View style={styles.avatar}>
-              <User size={20} color={THEME.colors.primaryNavy} />
-            </View>
-            <View style={styles.headerInfo}>
-              <View style={styles.nameRow}>
-                <Text style={styles.workerName}>{item.name}</Text>
-                <Badge
-                  label={item.isActive ? 'Active' : 'Inactive'}
-                  variant={item.isActive ? 'success' : 'neutral'}
-                  size="sm"
-                />
-              </View>
-              <Text style={styles.workerCode}>Code: {item.workerCode} • {designationName}</Text>
-            </View>
-          </View>
-
-          <View style={styles.ratesContainer}>
-            <View style={styles.rateBox}>
-              <Text style={styles.rateLabel}>Company Rate</Text>
-              <Text style={styles.rateValue}>{formatINR(item.companyDailyRatePaise)}/day</Text>
-            </View>
-            <View style={styles.rateDivider} />
-            <View style={styles.rateBox}>
-              <Text style={styles.rateLabel}>Worker Wage</Text>
-              <Text style={styles.rateValue}>{formatINR(item.workerDailyWagePaise)}/day</Text>
-            </View>
-          </View>
-
-          <View style={styles.footerRow}>
-            <View style={styles.phoneContainer}>
-              <Phone size={13} color={THEME.colors.secondaryText} />
-              <Text style={styles.phoneText}>{item.phone}</Text>
-            </View>
-            <Text style={styles.viewDetailsText}>View Profile →</Text>
-          </View>
-        </Card>
-      </TouchableOpacity>
-    );
-  };
+  const bottomPadding = Math.max(insets.bottom, 12) + 96;
 
   return (
     <View style={styles.container}>
-      <Header
+      {/* Safe Area Header */}
+      <AppHeader
         title="Workers"
-        subtitle={`${workers.length} registered workers`}
+        subtitle={`${workers.length} registered personnel`}
         rightAction={
           <TouchableOpacity
             style={styles.addBtn}
+            activeOpacity={0.85}
             onPress={() => router.push('/workers/add')}
           >
-            <Plus size={20} color={THEME.colors.white} />
+            <Plus size={16} color={THEME.colors.white} strokeWidth={2.5} />
+            <Text style={styles.addBtnText}>Add Worker</Text>
           </TouchableOpacity>
         }
       />
 
-      {/* Search & Filter Bar */}
-      <View style={styles.searchBar}>
-        <Input
-          placeholder="Search by name, code, or phone..."
-          value={search}
-          onChangeText={setSearch}
-          leftIcon={<Search size={18} color={THEME.colors.secondaryText} />}
-          style={{ height: 42 }}
-        />
+      {/* Search Bar & Filter Chips */}
+      <View style={styles.filterSection}>
+        <View style={styles.searchBar}>
+          <Search size={18} color="#94A3B8" style={{ marginRight: 8 }} />
+          <TextInput
+            placeholder="Search workers by name, phone or code..."
+            placeholderTextColor="#94A3B8"
+            value={search}
+            onChangeText={setSearch}
+            style={styles.searchInput}
+            clearButtonMode="while-editing"
+          />
+          {search ? (
+            <TouchableOpacity onPress={() => setSearch('')}>
+              <X size={16} color="#94A3B8" />
+            </TouchableOpacity>
+          ) : null}
+        </View>
 
-        <View style={styles.filterPills}>
-          <TouchableOpacity
-            style={[styles.pill, filterActive === 'all' && styles.pillActive]}
-            onPress={() => setFilterActive('all')}
-          >
-            <Text style={[styles.pillText, filterActive === 'all' && styles.pillTextActive]}>
-              All
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.pill, filterActive === 'active' && styles.pillActive]}
-            onPress={() => setFilterActive('active')}
-          >
-            <Text style={[styles.pillText, filterActive === 'active' && styles.pillTextActive]}>
-              Active
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.pill, filterActive === 'inactive' && styles.pillActive]}
-            onPress={() => setFilterActive('inactive')}
-          >
-            <Text style={[styles.pillText, filterActive === 'inactive' && styles.pillTextActive]}>
-              Inactive
-            </Text>
-          </TouchableOpacity>
+        <View style={styles.chipRow}>
+          {filterChips.map((chip) => {
+            const isSelected = filterActive === chip.id;
+            return (
+              <TouchableOpacity
+                key={chip.id}
+                style={[styles.chip, isSelected && styles.chipActive]}
+                onPress={() => setFilterActive(chip.id)}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.chipText, isSelected && styles.chipTextActive]}>
+                  {chip.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
       </View>
 
+      {/* Worker List */}
       {isLoading ? (
-        <LoadingState message="Loading workers..." />
+        <LoadingState message="Loading workforce directory..." />
       ) : (
         <FlatList
           data={workers}
           keyExtractor={(item) => item._id}
-          renderItem={renderWorkerCard}
-          contentContainerStyle={styles.listContent}
-          refreshControl={
-            <RefreshControl refreshing={isRefetching} onRefresh={refetch} />
-          }
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: bottomPadding },
+            workers.length === 0 && { flex: 1 },
+          ]}
+          showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} />}
+          renderItem={({ item }) => {
+            const designationName =
+              typeof item.designationId === 'object'
+                ? item.designationId?.name
+                : 'Worker';
+
+            return (
+              <WorkerCard
+                id={item._id}
+                name={item.name}
+                workerId={item.workerCode}
+                designationName={designationName}
+                dailyWagePaise={item.workerDailyWagePaise}
+                outstandingBalancePaise={(item as any).outstandingBalancePaise || 0}
+                isActive={item.isActive}
+                onPress={() => router.push(`/workers/${item._id}`)}
+              />
+            );
+          }}
           ListEmptyComponent={
             <EmptyState
-              title="No workers found"
-              description="Add a worker or adjust your search filters."
-              actionTitle="Add New Worker"
+              title={search ? 'No Workers Found' : 'No Workers Registered'}
+              message={
+                search
+                  ? `No workers match "${search}". Try searching by another keyword.`
+                  : 'Start by registering your first worker to the platform.'
+              }
+              actionLabel="Add Worker"
               onAction={() => router.push('/workers/add')}
             />
           }
@@ -172,129 +161,68 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.colors.mainBackground,
   },
   addBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: THEME.colors.primaryBlue,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: THEME.colors.primaryBlue,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 14,
+    gap: 4,
+    ...THEME.shadows.subtle,
+  },
+  addBtnText: {
+    color: THEME.colors.white,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  filterSection: {
+    paddingHorizontal: THEME.spacing.screenPadding,
+    marginBottom: 8,
   },
   searchBar: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: THEME.colors.white,
-    borderBottomWidth: 1,
-    borderBottomColor: THEME.colors.border,
-  },
-  filterPills: {
-    flexDirection: 'row',
-    marginTop: 8,
-    marginBottom: 4,
-  },
-  pill: {
-    paddingVertical: 5,
-    paddingHorizontal: 14,
-    borderRadius: 20,
-    backgroundColor: THEME.colors.mainBackground,
-    marginRight: 8,
-  },
-  pillActive: {
-    backgroundColor: THEME.colors.primaryBlue,
-  },
-  pillText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: THEME.colors.secondaryText,
-  },
-  pillTextActive: {
-    color: THEME.colors.white,
-  },
-  listContent: {
-    padding: 16,
-    paddingBottom: 40,
-  },
-  card: {
-    padding: 16,
-    marginBottom: 10,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  avatar: {
-    width: 42,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    borderRadius: 14,
+    paddingHorizontal: 12,
     height: 42,
-    borderRadius: 21,
-    backgroundColor: THEME.colors.softBlueSurface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
+    ...THEME.shadows.subtle,
   },
-  headerInfo: {
+  searchInput: {
     flex: 1,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  workerName: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontSize: 13,
     color: THEME.colors.primaryText,
   },
-  workerCode: {
-    fontSize: 12,
-    color: THEME.colors.secondaryText,
-    marginTop: 2,
-  },
-  ratesContainer: {
+  chipRow: {
     flexDirection: 'row',
-    backgroundColor: THEME.colors.mainBackground,
-    borderRadius: 10,
-    padding: 10,
-    marginTop: 12,
+    gap: 8,
+    marginTop: 10,
   },
-  rateBox: {
-    flex: 1,
-    alignItems: 'center',
+  chip: {
+    backgroundColor: THEME.colors.white,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
   },
-  rateDivider: {
-    width: 1,
-    backgroundColor: THEME.colors.border,
+  chipActive: {
+    backgroundColor: THEME.colors.primaryBlue,
+    borderColor: THEME.colors.primaryBlue,
   },
-  rateLabel: {
-    fontSize: 11,
-    color: THEME.colors.secondaryText,
-    marginBottom: 2,
-  },
-  rateValue: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: THEME.colors.primaryNavy,
-  },
-  footerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 12,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-  },
-  phoneContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  phoneText: {
+  chipText: {
     fontSize: 12,
-    color: THEME.colors.secondaryText,
-    marginLeft: 6,
-  },
-  viewDetailsText: {
-    fontSize: 12,
-    color: THEME.colors.primaryBlue,
     fontWeight: '600',
+    color: THEME.colors.secondaryText,
+  },
+  chipTextActive: {
+    color: THEME.colors.white,
+    fontWeight: '700',
+  },
+  listContent: {
+    paddingHorizontal: THEME.spacing.screenPadding,
+    paddingTop: 4,
   },
 });

@@ -10,11 +10,12 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Calendar, ChevronLeft, ChevronRight, CheckCheck, RefreshCw } from 'lucide-react-native';
-import { THEME, formatINR } from '../../src/constants/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CheckCheck, Check, Clock, X, RefreshCw } from 'lucide-react-native';
+import { THEME } from '../../src/constants/theme';
 import { Header } from '../../components/Header';
-import { Card } from '../../components/Card';
-import { Button } from '../../components/Button';
+import { DateSelector } from '../../components/DateSelector';
+import { StatusBadge } from '../../components/StatusBadge';
 import { LoadingState } from '../../components/LoadingState';
 import { EmptyState } from '../../components/EmptyState';
 import { apiRequest } from '../../src/services/api';
@@ -24,12 +25,11 @@ import { IWorker } from '../../src/types';
 
 export default function MarkAttendanceScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
 
-  const [selectedDate, setSelectedDate] = useState(() => {
-    const d = new Date();
-    return d.toISOString().split('T')[0];
-  });
+  const [selectedDateObj, setSelectedDateObj] = useState(new Date());
+  const selectedDate = selectedDateObj.toISOString().split('T')[0];
 
   const [syncing, setSyncing] = useState(false);
 
@@ -74,7 +74,7 @@ export default function MarkAttendanceScreen() {
           action: 'mark',
           payload: { workerId, date: selectedDate, status },
         });
-        Alert.alert('Saved Offline', 'Attendance recorded locally. It will automatically sync when online.');
+        Alert.alert('Saved Offline', 'Attendance recorded locally. It will sync automatically when online.');
         return { offline: true };
       }
     },
@@ -114,148 +114,215 @@ export default function MarkAttendanceScreen() {
     },
   });
 
-  const changeDateBy = (days: number) => {
-    const cur = new Date(selectedDate);
-    cur.setDate(cur.getDate() + days);
-    setSelectedDate(cur.toISOString().split('T')[0]);
+  const handleSync = async () => {
+    setSyncing(true);
+    try {
+      const res = await SyncService.syncPendingQueue();
+      Alert.alert(
+        'Offline Synchronization',
+        `Synced: ${res.synced}\nFailed: ${res.failed}\nConflicts: ${res.conflicts}`
+      );
+      refetch();
+    } catch (err: any) {
+      Alert.alert('Sync Error', err.message || 'Synchronization failed');
+    } finally {
+      setSyncing(false);
+    }
   };
 
-  const renderWorkerAttendanceItem = ({ item }: { item: IWorker }) => {
-    const att = attendanceMap.get(item._id);
-    const currentStatus = att ? att.status : null;
-
-    return (
-      <Card style={styles.workerItem}>
-        <View style={styles.itemInfo}>
-          <Text style={styles.workerName}>{item.name}</Text>
-          <Text style={styles.workerSub}>
-            Code: {item.workerCode} • Daily: {formatINR(item.workerDailyWagePaise)}
-          </Text>
-        </View>
-
-        <View style={styles.statusButtons}>
-          <TouchableOpacity
-            style={[
-              styles.statusBtn,
-              currentStatus === 'present' && styles.statusBtnPresent,
-            ]}
-            onPress={() => markMutation.mutate({ workerId: item._id, status: 'present' })}
-          >
-            <Text
-              style={[
-                styles.statusText,
-                currentStatus === 'present' && styles.statusTextActive,
-              ]}
-            >
-              P (1.0)
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.statusBtn,
-              currentStatus === 'half_day' && styles.statusBtnHalf,
-            ]}
-            onPress={() => markMutation.mutate({ workerId: item._id, status: 'half_day' })}
-          >
-            <Text
-              style={[
-                styles.statusText,
-                currentStatus === 'half_day' && styles.statusTextActive,
-              ]}
-            >
-              H (0.5)
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.statusBtn,
-              currentStatus === 'absent' && styles.statusBtnAbsent,
-            ]}
-            onPress={() => markMutation.mutate({ workerId: item._id, status: 'absent' })}
-          >
-            <Text
-              style={[
-                styles.statusText,
-                currentStatus === 'absent' && styles.statusTextActive,
-              ]}
-            >
-              A (0.0)
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </Card>
-    );
-  };
-
-  const presentCount = attendanceList.filter((a) => a.status === 'present').length;
-  const halfDayCount = attendanceList.filter((a) => a.status === 'half_day').length;
-  const absentCount = attendanceList.filter((a) => a.status === 'absent').length;
+  const bottomPadding = Math.max(insets.bottom, 16) + 30;
 
   return (
     <View style={styles.container}>
-      <Header title="Mark Attendance" subtitle={`Date: ${selectedDate}`} showBack />
+      <Header
+        title="Mark Attendance"
+        subtitle={`Select date to record status`}
+        showBack
+        rightAction={
+          <TouchableOpacity
+            style={styles.syncBtn}
+            onPress={handleSync}
+            disabled={syncing}
+            activeOpacity={0.7}
+          >
+            <RefreshCw size={14} color={THEME.colors.primaryBlue} />
+            <Text style={styles.syncBtnText}>{syncing ? 'Syncing...' : 'Sync'}</Text>
+          </TouchableOpacity>
+        }
+      />
 
-      {/* Date Selector */}
-      <View style={styles.dateSelector}>
-        <TouchableOpacity style={styles.navBtn} onPress={() => changeDateBy(-1)}>
-          <ChevronLeft size={20} color={THEME.colors.primaryNavy} />
-        </TouchableOpacity>
-        <View style={styles.dateDisplay}>
-          <Calendar size={18} color={THEME.colors.primaryBlue} style={{ marginRight: 6 }} />
-          <Text style={styles.dateText}>{selectedDate}</Text>
-        </View>
-        <TouchableOpacity style={styles.navBtn} onPress={() => changeDateBy(1)}>
-          <ChevronRight size={20} color={THEME.colors.primaryNavy} />
-        </TouchableOpacity>
-      </View>
-
-      {/* Day Overview Strip */}
-      <View style={styles.statsStrip}>
-        <View style={styles.statBox}>
-          <Text style={[styles.statNumber, { color: THEME.colors.success }]}>{presentCount}</Text>
-          <Text style={styles.statLabel}>Present</Text>
-        </View>
-        <View style={styles.statDivider} />
-        <View style={styles.statBox}>
-          <Text style={[styles.statNumber, { color: THEME.colors.warning }]}>{halfDayCount}</Text>
-          <Text style={styles.statLabel}>Half Day</Text>
-        </View>
-        <View style={styles.statDivider} />
-        <View style={styles.statBox}>
-          <Text style={[styles.statNumber, { color: THEME.colors.error }]}>{absentCount}</Text>
-          <Text style={styles.statLabel}>Absent</Text>
-        </View>
-      </View>
-
-      {/* Bulk action */}
-      <View style={styles.bulkRow}>
-        <Button
-          title="Mark All Present (1.0)"
-          onPress={() => bulkMarkAllMutation.mutate()}
-          loading={bulkMarkAllMutation.isPending}
-          variant="secondary"
-          size="sm"
-          icon={<CheckCheck size={16} color={THEME.colors.primaryNavy} />}
-          style={{ flex: 1 }}
+      <View style={styles.topSection}>
+        <DateSelector
+          selectedDate={selectedDateObj}
+          onSelectDate={(newDate) => setSelectedDateObj(newDate)}
         />
+
+        <View style={styles.bulkRow}>
+          <Text style={styles.listSectionTitle}>Workers ({workers.length})</Text>
+          <TouchableOpacity
+            style={styles.bulkAllBtn}
+            activeOpacity={0.8}
+            disabled={bulkMarkAllMutation.isPending || workers.length === 0}
+            onPress={() => bulkMarkAllMutation.mutate()}
+          >
+            <CheckCheck size={14} color={THEME.colors.success} style={{ marginRight: 4 }} />
+            <Text style={styles.bulkAllBtnText}>Mark All Present</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {workersLoading || attLoading ? (
-        <LoadingState message="Loading workers..." />
+        <LoadingState message="Loading attendance records..." />
       ) : (
         <FlatList
           data={workers}
           keyExtractor={(item) => item._id}
-          renderItem={renderWorkerAttendanceItem}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: bottomPadding },
+            workers.length === 0 && { flex: 1 },
+          ]}
+          showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} />}
+          renderItem={({ item }) => {
+            const record = attendanceMap.get(item._id);
+            const currentStatus = record?.status;
+            const designationName =
+              typeof item.designationId === 'object' ? item.designationId?.name : 'Worker';
+
+            const initials = item.name
+              ? item.name
+                  .split(' ')
+                  .map((n) => n[0])
+                  .slice(0, 2)
+                  .join('')
+                  .toUpperCase()
+              : 'W';
+
+            return (
+              <View style={styles.workerRowCard}>
+                <View style={styles.workerInfoCol}>
+                  <View style={styles.avatarMini}>
+                    <Text style={styles.avatarMiniText}>{initials}</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.workerName} numberOfLines={1}>
+                      {item.name}
+                    </Text>
+                    <Text style={styles.workerMeta}>
+                      #{item.workerCode} • {designationName}
+                    </Text>
+                  </View>
+                  {currentStatus ? (
+                    <StatusBadge status={currentStatus} size="sm" />
+                  ) : (
+                    <View style={styles.unmarkedBadge}>
+                      <Text style={styles.unmarkedText}>Pending</Text>
+                    </View>
+                  )}
+                </View>
+
+                <View style={styles.actionsGroup}>
+                  <TouchableOpacity
+                    style={[
+                      styles.statusActionBtn,
+                      currentStatus === 'present' && styles.btnActivePresent,
+                    ]}
+                    activeOpacity={0.7}
+                    onPress={() =>
+                      markMutation.mutate({ workerId: item._id, status: 'present' })
+                    }
+                  >
+                    <Check
+                      size={14}
+                      color={
+                        currentStatus === 'present'
+                          ? THEME.colors.white
+                          : THEME.colors.success
+                      }
+                      strokeWidth={3}
+                    />
+                    <Text
+                      style={[
+                        styles.statusActionText,
+                        currentStatus === 'present'
+                          ? styles.textActive
+                          : { color: THEME.colors.success },
+                      ]}
+                    >
+                      Present
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.statusActionBtn,
+                      currentStatus === 'half_day' && styles.btnActiveHalf,
+                    ]}
+                    activeOpacity={0.7}
+                    onPress={() =>
+                      markMutation.mutate({ workerId: item._id, status: 'half_day' })
+                    }
+                  >
+                    <Clock
+                      size={13}
+                      color={
+                        currentStatus === 'half_day'
+                          ? THEME.colors.white
+                          : THEME.colors.warning
+                      }
+                    />
+                    <Text
+                      style={[
+                        styles.statusActionText,
+                        currentStatus === 'half_day'
+                          ? styles.textActive
+                          : { color: THEME.colors.warning },
+                      ]}
+                    >
+                      Half Day
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.statusActionBtn,
+                      currentStatus === 'absent' && styles.btnActiveAbsent,
+                    ]}
+                    activeOpacity={0.7}
+                    onPress={() =>
+                      markMutation.mutate({ workerId: item._id, status: 'absent' })
+                    }
+                  >
+                    <X
+                      size={14}
+                      color={
+                        currentStatus === 'absent'
+                          ? THEME.colors.white
+                          : THEME.colors.danger
+                      }
+                      strokeWidth={2.8}
+                    />
+                    <Text
+                      style={[
+                        styles.statusActionText,
+                        currentStatus === 'absent'
+                          ? styles.textActive
+                          : { color: THEME.colors.danger },
+                      ]}
+                    >
+                      Absent
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            );
+          }}
           ListEmptyComponent={
             <EmptyState
-              title="No active workers"
-              description="Please add active workers to record attendance."
-              actionTitle="Add Worker"
+              title="No Active Workers"
+              message="Register active workers to record attendance."
+              actionLabel="Add Worker"
               onAction={() => router.push('/workers/add')}
             />
           }
@@ -266,63 +333,141 @@ export default function MarkAttendanceScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: THEME.colors.mainBackground },
-  dateSelector: {
+  container: {
+    flex: 1,
+    backgroundColor: THEME.colors.mainBackground,
+  },
+  syncBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
     backgroundColor: THEME.colors.white,
-    borderBottomWidth: 1,
-    borderBottomColor: THEME.colors.border,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+    gap: 4,
   },
-  navBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+  syncBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: THEME.colors.primaryBlue,
+  },
+  topSection: {
+    paddingHorizontal: THEME.spacing.screenPadding,
+    marginBottom: 6,
+  },
+  bulkRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 8,
+    marginBottom: 6,
+  },
+  listSectionTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: THEME.colors.primaryNavy,
+  },
+  bulkAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: THEME.colors.successBg,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+  },
+  bulkAllBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: THEME.colors.success,
+  },
+  listContent: {
+    paddingHorizontal: THEME.spacing.screenPadding,
+    paddingTop: 4,
+  },
+  workerRowCard: {
+    backgroundColor: THEME.colors.white,
+    borderRadius: THEME.radius.card,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    padding: 12,
+    marginVertical: 4,
+    ...THEME.shadows.subtle,
+  },
+  workerInfoCol: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  avatarMini: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: THEME.colors.softBlueSurface,
     alignItems: 'center',
     justifyContent: 'center',
+    marginRight: 10,
   },
-  dateDisplay: { flexDirection: 'row', alignItems: 'center' },
-  dateText: { fontSize: 16, fontWeight: '700', color: THEME.colors.primaryNavy },
-  statsStrip: {
-    flexDirection: 'row',
-    backgroundColor: THEME.colors.white,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: THEME.colors.border,
+  avatarMiniText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: THEME.colors.primaryNavy,
   },
-  statBox: { flex: 1, alignItems: 'center' },
-  statNumber: { fontSize: 18, fontWeight: '700' },
-  statLabel: { fontSize: 11, color: THEME.colors.secondaryText, marginTop: 2 },
-  statDivider: { width: 1, backgroundColor: THEME.colors.border },
-  bulkRow: { paddingHorizontal: 16, paddingVertical: 8 },
-  listContent: { padding: 16, paddingBottom: 40 },
-  workerItem: {
-    padding: 12,
-    marginBottom: 8,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+  workerName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: THEME.colors.primaryNavy,
   },
-  itemInfo: { flex: 1 },
-  workerName: { fontSize: 15, fontWeight: '700', color: THEME.colors.primaryText },
-  workerSub: { fontSize: 11, color: THEME.colors.secondaryText, marginTop: 2 },
-  statusButtons: { flexDirection: 'row', marginLeft: 10 },
-  statusBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
+  workerMeta: {
+    fontSize: 11,
+    color: THEME.colors.secondaryText,
+    marginTop: 1,
+  },
+  unmarkedBadge: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: 8,
+  },
+  unmarkedText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  actionsGroup: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  statusActionBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
     borderColor: THEME.colors.border,
-    backgroundColor: THEME.colors.white,
-    marginLeft: 6,
+    gap: 4,
   },
-  statusBtnPresent: { backgroundColor: THEME.colors.success, borderColor: THEME.colors.success },
-  statusBtnHalf: { backgroundColor: THEME.colors.warning, borderColor: THEME.colors.warning },
-  statusBtnAbsent: { backgroundColor: THEME.colors.error, borderColor: THEME.colors.error },
-  statusText: { fontSize: 12, fontWeight: '700', color: THEME.colors.secondaryText },
-  statusTextActive: { color: THEME.colors.white },
+  btnActivePresent: {
+    backgroundColor: THEME.colors.success,
+    borderColor: THEME.colors.success,
+  },
+  btnActiveHalf: {
+    backgroundColor: THEME.colors.warning,
+    borderColor: THEME.colors.warning,
+  },
+  btnActiveAbsent: {
+    backgroundColor: THEME.colors.danger,
+    borderColor: THEME.colors.danger,
+  },
+  statusActionText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  textActive: {
+    color: THEME.colors.white,
+  },
 });
