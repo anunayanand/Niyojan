@@ -6,7 +6,6 @@ import {
   Modal,
   TouchableOpacity,
   TouchableWithoutFeedback,
-  Pressable,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
@@ -35,36 +34,36 @@ export const QuickActionSheet: React.FC<QuickActionSheetProps> = ({
 
   const actions = [
     {
-      title: 'Add New Worker',
-      subtitle: 'Register a worker and set daily wages',
+      title: 'Add Worker',
+      subtitle: 'Register a new worker & daily wage',
       icon: <UserPlus size={20} color={THEME.colors.primaryBlue} />,
       iconBg: THEME.colors.lightBlue,
       route: '/workers/add',
     },
     {
       title: 'Mark Attendance',
-      subtitle: 'Record present, half-day, or absent status',
+      subtitle: "Record today's attendance status",
       icon: <CalendarCheck size={20} color={THEME.colors.success} />,
       iconBg: THEME.colors.successBg,
       route: '/attendance/mark',
     },
     {
       title: 'Record Worker Payment',
-      subtitle: 'Pay salary, advance, or wage settlement',
+      subtitle: 'Pay wages, settlements, or advance',
       icon: <ArrowUpRight size={20} color={THEME.colors.primaryNavy} />,
       iconBg: THEME.colors.softBlueSurface,
       route: '/finance/record-payment',
     },
     {
       title: 'Record Company Receipt',
-      subtitle: 'Log installment or advance from company',
+      subtitle: 'Log payment received from client',
       icon: <ArrowDownLeft size={20} color={THEME.colors.success} />,
       iconBg: THEME.colors.successBg,
       route: '/finance/record-receipt',
     },
     {
-      title: 'Add Business Expense',
-      subtitle: 'Track operational and site expenses',
+      title: 'Add Expense',
+      subtitle: 'Track site and operational spending',
       icon: <Receipt size={20} color={THEME.colors.warning} />,
       iconBg: THEME.colors.warningBg,
       route: '/finance/add-expense',
@@ -79,68 +78,88 @@ export const QuickActionSheet: React.FC<QuickActionSheetProps> = ({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade">
-      <TouchableWithoutFeedback onPress={onClose}>
-        <View style={styles.overlay}>
-          <TouchableWithoutFeedback>
-            <View
-              style={[
-                styles.sheetContainer,
-                { paddingBottom: Math.max(insets.bottom, 16) + 12 },
-              ]}
-            >
-              <View style={styles.handleBar} />
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
+      <View style={styles.modalOverlay}>
+        {/* Backdrop press to dismiss */}
+        <TouchableWithoutFeedback onPress={onClose}>
+          <View style={styles.backdrop} />
+        </TouchableWithoutFeedback>
 
-              <View style={styles.sheetHeader}>
-                <View>
-                  <Text style={styles.sheetTitle}>Quick Actions</Text>
-                  <Text style={styles.sheetSubtitle}>Choose an action to perform</Text>
-                </View>
-                <TouchableOpacity
-                  onPress={onClose}
-                  style={styles.closeButton}
-                  activeOpacity={0.7}
-                >
-                  <X size={18} color={THEME.colors.secondaryText} />
-                </TouchableOpacity>
-              </View>
+        {/* Bottom Sheet Card */}
+        <View
+          style={[
+            styles.sheetContainer,
+            { paddingBottom: Math.max(insets.bottom, 16) + 14 },
+          ]}
+        >
+          {/* Top handle pill */}
+          <View style={styles.handleBar} />
 
-              <View style={styles.actionList}>
-                {actions.map((act, idx) => (
-                  <Pressable
-                    key={idx}
-                    style={({ pressed }) => [
-                      styles.actionRow,
-                      pressed && styles.actionRowPressed,
-                    ]}
-                    onPress={() => handleAction(act.route)}
-                  >
-                    <View style={[styles.iconWrap, { backgroundColor: act.iconBg }]}>
-                      {act.icon}
-                    </View>
-                    <View style={styles.actionTextCol}>
-                      <Text style={styles.actionTitle}>{act.title}</Text>
-                      <Text style={styles.actionSub}>{act.subtitle}</Text>
-                    </View>
-                    <ChevronRight size={18} color="#94A3B8" />
-                  </Pressable>
-                ))}
-              </View>
+          {/* Header */}
+          <View style={styles.sheetHeader}>
+            <View>
+              <Text style={styles.sheetTitle}>Quick Actions</Text>
+              <Text style={styles.sheetSubtitle}>Choose an action to perform</Text>
             </View>
-          </TouchableWithoutFeedback>
+            <TouchableOpacity
+              onPress={onClose}
+              style={styles.closeButton}
+              activeOpacity={0.7}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <X size={18} color={THEME.colors.secondaryText} />
+            </TouchableOpacity>
+          </View>
+
+          {/* Action Cards List */}
+          <View style={styles.actionList}>
+            {actions.map((act, idx) => (
+              <TouchableOpacity
+                key={idx}
+                style={styles.actionRow}
+                activeOpacity={0.72}
+                onPress={() => handleAction(act.route)}
+              >
+                <View style={[styles.iconWrap, { backgroundColor: act.iconBg }]}>
+                  {act.icon}
+                </View>
+                <View style={styles.actionTextCol}>
+                  <Text style={styles.actionTitle} numberOfLines={1}>
+                    {act.title}
+                  </Text>
+                  <Text style={styles.actionSub} numberOfLines={1}>
+                    {act.subtitle}
+                  </Text>
+                </View>
+                <View style={styles.chevronWrap}>
+                  <ChevronRight size={18} color="#94A3B8" />
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
         </View>
-      </TouchableWithoutFeedback>
+      </View>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
-  overlay: {
+  modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(23, 32, 51, 0.45)',
     justifyContent: 'flex-end',
+    backgroundColor: 'rgba(23, 32, 51, 0.45)',
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFill,
   },
   sheetContainer: {
+    width: '100%',
     backgroundColor: THEME.colors.white,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
@@ -160,8 +179,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 14,
-    paddingBottom: 10,
+    marginBottom: 16,
+    paddingBottom: 12,
     borderBottomWidth: 1,
     borderBottomColor: THEME.colors.border,
   },
@@ -169,11 +188,13 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '800',
     color: THEME.colors.primaryNavy,
+    letterSpacing: -0.3,
   },
   sheetSubtitle: {
     fontSize: 12,
     color: THEME.colors.secondaryText,
     marginTop: 2,
+    fontWeight: '500',
   },
   closeButton: {
     width: 32,
@@ -184,40 +205,51 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   actionList: {
-    gap: 8,
+    width: '100%',
   },
   actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    width: '100%',
     backgroundColor: THEME.colors.white,
     borderRadius: 16,
-    padding: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginBottom: 10,
     borderWidth: 1,
     borderColor: THEME.colors.border,
-  },
-  actionRowPressed: {
-    backgroundColor: THEME.colors.lightBlue,
-    borderColor: '#D8E5FB',
+    ...THEME.shadows.subtle,
   },
   iconWrap: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
+    marginRight: 14,
   },
   actionTextCol: {
     flex: 1,
+    justifyContent: 'center',
+    marginRight: 8,
   },
   actionTitle: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
     color: THEME.colors.primaryNavy,
+    marginBottom: 2,
   },
   actionSub: {
-    fontSize: 11,
+    fontSize: 12,
     color: THEME.colors.secondaryText,
-    marginTop: 2,
+    fontWeight: '500',
+  },
+  chevronWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#F8FAFC',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

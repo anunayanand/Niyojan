@@ -187,26 +187,26 @@ export default function DashboardScreen() {
 
         {/* Financial KPI Summary Cards */}
         <SectionHeader
-          title="Financial Position"
+          title="Financial Overview"
           actionText="View Finance →"
           onActionPress={() => router.push('/finance')}
         />
         <View style={styles.kpiGrid}>
           <View style={styles.kpiRow}>
             <KPIStatCard
-              label="Company Receivables"
+              label="Pending from Company"
               value={financials.companyReceivablesPaise}
-              sublabel="Pending from company"
+              sublabel="Money owed to you"
               icon={<TrendingUp size={18} color={THEME.colors.warning} />}
               iconBgColor={THEME.colors.warningBg}
-              badgeText="Receivable"
+              badgeText="Due"
               badgeVariant="warning"
               onPress={() => router.push('/finance')}
             />
             <KPIStatCard
-              label="Company Receipts"
+              label="Received from Company"
               value={financials.companyReceiptsPaise}
-              sublabel="Actual cash received"
+              sublabel="Total payments in"
               icon={<ArrowDownLeft size={18} color={THEME.colors.success} />}
               iconBgColor={THEME.colors.successBg}
               badgeText="Received"
@@ -217,19 +217,19 @@ export default function DashboardScreen() {
 
           <View style={styles.kpiRow}>
             <KPIStatCard
-              label="Outstanding Wages"
+              label="Pending Wages to Pay"
               value={financials.outstandingWorkerWagesPaise}
-              sublabel="Remaining to pay"
+              sublabel="Unpaid worker wages"
               icon={<Clock size={18} color={THEME.colors.danger} />}
               iconBgColor={THEME.colors.dangerBg}
-              badgeText="Payable"
+              badgeText="To Pay"
               badgeVariant="danger"
               onPress={() => router.push('/workers')}
             />
             <KPIStatCard
               label="Business Expenses"
               value={financials.businessExpensesPaise}
-              sublabel="Recorded operations"
+              sublabel="Site & operation costs"
               icon={<Receipt size={18} color={THEME.colors.warning} />}
               iconBgColor={THEME.colors.warningBg}
               badgeText="Expenses"
@@ -243,7 +243,7 @@ export default function DashboardScreen() {
         <Card style={styles.profitCard} variant="surface">
           <View style={styles.profitHeaderRow}>
             <View>
-              <Text style={styles.profitOverheadLabel}>Net Operating Profit</Text>
+              <Text style={styles.profitOverheadLabel}>Net Profit</Text>
               <Text
                 style={[
                   styles.profitAmount,
@@ -280,7 +280,7 @@ export default function DashboardScreen() {
                   },
                 ]}
               >
-                {financials.netOperatingProfitPaise >= 0 ? '+ Accrual Profit' : 'Deficit'}
+                {financials.netOperatingProfitPaise >= 0 ? '+ Net Earnings' : 'Deficit'}
               </Text>
             </View>
           </View>
@@ -289,17 +289,17 @@ export default function DashboardScreen() {
 
           <View style={styles.profitBreakdownRow}>
             <View style={styles.profitSubCol}>
-              <Text style={styles.profitSubLabel}>Revenue Earned</Text>
+              <Text style={styles.profitSubLabel}>Total Billed</Text>
               <Text style={styles.profitSubVal}>{formatINR(financials.revenueEarnedPaise)}</Text>
             </View>
 
             <View style={styles.profitSubCol}>
-              <Text style={styles.profitSubLabel}>Wages Accrued</Text>
+              <Text style={styles.profitSubLabel}>Wages Earned</Text>
               <Text style={styles.profitSubVal}>{formatINR(financials.workerWagesAccruedPaise)}</Text>
             </View>
 
             <View style={styles.profitSubCol}>
-              <Text style={styles.profitSubLabel}>Cash Position</Text>
+              <Text style={styles.profitSubLabel}>Cash in Hand</Text>
               <Text
                 style={[
                   styles.profitSubVal,

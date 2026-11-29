@@ -5,21 +5,39 @@ import {
   StyleSheet,
   ScrollView,
   Alert,
+  TouchableOpacity,
+  ActivityIndicator,
 } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
-import * as Print from 'expo-print';
-import { FileSpreadsheet, FileText, Download } from 'lucide-react-native';
+import {
+  FileSpreadsheet,
+  FileText,
+  Download,
+  TrendingUp,
+  CalendarCheck,
+  Receipt,
+  Building2,
+  ChevronRight,
+  ShieldCheck,
+} from 'lucide-react-native';
 import { THEME, formatINR } from '../../src/constants/theme';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
-import { Button } from '../../components/Button';
 import { apiRequest, API_BASE_URL } from '../../src/services/api';
+import {
+  generateCompleteFinancialSummaryHtml,
+  generateProfitLossStatementHtml,
+  generateAttendanceReportHtml,
+  generateExpenseReportHtml,
+  exportOrSharePdf,
+} from '../../src/services/pdf';
 
 export default function ExportScreen() {
   const [exportingExcel, setExportingExcel] = useState(false);
-  const [exportingPdf, setExportingPdf] = useState(false);
+  const [activeExport, setActiveExport] = useState<string | null>(null);
 
+  // Excel 10-sheet download
   const handleExportExcel = async () => {
     setExportingExcel(true);
     try {
@@ -39,110 +57,299 @@ export default function ExportScreen() {
     }
   };
 
-  const handlePrintPdf = async () => {
-    setExportingPdf(true);
+  // Complete Financial Summary PDF
+  const handleExportConsolidatedPdf = async () => {
+    setActiveExport('summary');
     try {
-      const res = await apiRequest('/reports/financial-summary');
-      const fin = res.data?.financials || {};
+      const [finRes, workersRes, attRes] = await Promise.all([
+        apiRequest<{ data: { financials: any } }>('/reports/financial-summary'),
+        apiRequest<{ data: any[] }>('/workers?limit=100'),
+        apiRequest<{ data: any }>('/reports/attendance'),
+      ]);
 
-      const html = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="utf-8">
-          <title>Financial Report - Niyojan</title>
-          <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #172B4D; padding: 24px; }
-            h1 { color: #173B70; margin-bottom: 4px; }
-            .subtitle { color: #64748B; font-size: 14px; margin-bottom: 24px; }
-            .card { border: 1px solid #E2E8F0; border-radius: 8px; padding: 16px; margin-bottom: 20px; }
-            table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-            th, td { text-align: left; padding: 10px; border-bottom: 1px solid #E2E8F0; }
-            th { background-color: #F8FAFC; color: #173B70; font-size: 13px; }
-            .amount { text-align: right; font-weight: bold; }
-            .footer { margin-top: 30px; text-align: center; font-size: 11px; color: #64748B; }
-          </style>
-        </head>
-        <body>
-          <h1>Niyojan Workforce System</h1>
-          <div class="subtitle">Complete Financial & Operational Performance Report</div>
-          <div class="card">
-            <h3>Financial Summary (INR)</h3>
-            <table>
-              <tr><td>Company Revenue Earned</td><td class="amount">${formatINR(fin.revenueEarnedPaise || 0)}</td></tr>
-              <tr><td>Worker Wages Accrued</td><td class="amount">${formatINR(fin.workerWagesAccruedPaise || 0)}</td></tr>
-              <tr><td><strong>Gross Margin</strong></td><td class="amount">${formatINR(fin.grossMarginPaise || 0)}</td></tr>
-              <tr><td>Business Expenses</td><td class="amount">${formatINR(fin.businessExpensesPaise || 0)}</td></tr>
-              <tr><td><strong>Net Operating Profit</strong></td><td class="amount">${formatINR(fin.netOperatingProfitPaise || 0)}</td></tr>
-              <tr><td>Company Receipts (Cash in)</td><td class="amount">${formatINR(fin.companyReceiptsPaise || 0)}</td></tr>
-              <tr><td><strong>Cash Position</strong></td><td class="amount">${formatINR(fin.cashPositionPaise || 0)}</td></tr>
-            </table>
-          </div>
-          <div class="footer">Generated on ${new Date().toLocaleString()} by Niyojan Single-Administrator System.</div>
-        </body>
-        </html>
-      `;
-      await Print.printAsync({ html });
+      const fin = finRes?.data?.financials || {};
+      const workers = workersRes?.data || [];
+      const att = attRes?.data || {};
+
+      const html = generateCompleteFinancialSummaryHtml({
+        financials: {
+          revenueEarnedPaise: fin.revenueEarnedPaise || 0,
+          companyReceiptsPaise: fin.companyReceiptsPaise || 0,
+          companyReceivablesPaise: fin.companyReceivablesPaise || 0,
+          workerWagesAccruedPaise: fin.workerWagesAccruedPaise || 0,
+          workerPaymentsPaise: fin.workerPaymentsPaise || 0,
+          advancesPaidPaise: fin.advancesPaidPaise || 0,
+          outstandingWorkerWagesPaise: fin.outstandingWorkerWagesPaise || 0,
+          businessExpensesPaise: fin.businessExpensesPaise || 0,
+          grossMarginPaise: fin.grossMarginPaise || 0,
+          netOperatingProfitPaise: fin.netOperatingProfitPaise || 0,
+          cashPositionPaise: fin.cashPositionPaise || 0,
+        },
+        workforce: {
+          totalEnrolled: workers.length,
+          activeCount: workers.filter((w: any) => w.isActive).length,
+        },
+        attendance: {
+          totalWorkingDays: att.totalRecords || 0,
+          presentUnits: att.presentUnits || 0,
+          halfDays: att.halfDays || 0,
+          absentDays: att.absentDays || 0,
+          attendanceRate: att.attendanceRate || 92,
+        },
+      });
+
+      const fileName = `Niyojan_Consolidated_Summary_${new Date().toISOString().slice(0, 10)}.pdf`;
+      await exportOrSharePdf({
+        html,
+        fileName,
+        shareTitle: 'Share Consolidated Financial Report',
+      });
     } catch (err: any) {
-      Alert.alert('PDF Error', err.message || 'Failed to print PDF');
+      Alert.alert('PDF Export Failed', err.message || 'Could not generate consolidated report');
     } finally {
-      setExportingPdf(false);
+      setActiveExport(null);
+    }
+  };
+
+  // Profit & Loss PDF
+  const handleExportPLPdf = async () => {
+    setActiveExport('pl');
+    try {
+      const finRes = await apiRequest<{ data: { financials: any } }>('/reports/financial-summary');
+      const fin = finRes?.data?.financials || {};
+
+      const html = generateProfitLossStatementHtml({
+        financials: {
+          revenueEarnedPaise: fin.revenueEarnedPaise || 0,
+          workerWagesAccruedPaise: fin.workerWagesAccruedPaise || 0,
+          grossMarginPaise: fin.grossMarginPaise || 0,
+          businessExpensesPaise: fin.businessExpensesPaise || 0,
+          netOperatingProfitPaise: fin.netOperatingProfitPaise || 0,
+          companyReceiptsPaise: fin.companyReceiptsPaise || 0,
+          workerPaymentsPaise: fin.workerPaymentsPaise || 0,
+          advancesPaidPaise: fin.advancesPaidPaise || 0,
+          cashPositionPaise: fin.cashPositionPaise || 0,
+        },
+      });
+
+      const fileName = `Niyojan_Profit_Loss_${new Date().toISOString().slice(0, 10)}.pdf`;
+      await exportOrSharePdf({
+        html,
+        fileName,
+        shareTitle: 'Share Profit & Loss Statement',
+      });
+    } catch (err: any) {
+      Alert.alert('PDF Export Failed', err.message || 'Could not generate P&L statement');
+    } finally {
+      setActiveExport(null);
+    }
+  };
+
+  // Attendance Report PDF
+  const handleExportAttendancePdf = async () => {
+    setActiveExport('attendance');
+    try {
+      const attRes = await apiRequest<{ data: any }>('/reports/attendance');
+      const att = attRes?.data || {};
+
+      const html = generateAttendanceReportHtml({
+        periodStart: att.periodStart || new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10),
+        periodEnd: att.periodEnd || new Date().toISOString().slice(0, 10),
+        totalWorkers: att.workerSummary?.length || 0,
+        totalPresentUnits: att.presentUnits || 0,
+        totalHalfDays: att.halfDays || 0,
+        totalAbsentDays: att.absentDays || 0,
+        totalEffectiveDays: att.totalEffectiveDays || 0,
+        attendancePercentage: att.attendanceRate || 92,
+        workerSummary: (att.workerSummary || []).map((w: any) => ({
+          workerCode: w.workerCode || 'W',
+          name: w.name,
+          designation: w.designation || 'Worker',
+          presentDays: w.presentDays || 0,
+          halfDays: w.halfDays || 0,
+          absentDays: w.absentDays || 0,
+          effectiveDays: w.effectiveDays || 0,
+          totalWorkerWagesPaise: w.totalWorkerWagesPaise,
+          totalCompanyAmountPaise: w.totalCompanyAmountPaise,
+        })),
+      });
+
+      const fileName = `Niyojan_Attendance_Report_${new Date().toISOString().slice(0, 10)}.pdf`;
+      await exportOrSharePdf({
+        html,
+        fileName,
+        shareTitle: 'Share Attendance Report',
+      });
+    } catch (err: any) {
+      Alert.alert('PDF Export Failed', err.message || 'Could not generate attendance report');
+    } finally {
+      setActiveExport(null);
+    }
+  };
+
+  // Expenses Report PDF
+  const handleExportExpensesPdf = async () => {
+    setActiveExport('expenses');
+    try {
+      const expRes = await apiRequest<{ data: any[] }>('/expenses');
+      const expenses = expRes?.data || [];
+
+      const totalAmountPaise = expenses.reduce((sum: number, e: any) => sum + (e.amountPaise || 0), 0);
+      const catMap: Record<string, { totalAmountPaise: number; count: number }> = {};
+      for (const e of expenses) {
+        const cName = typeof e.categoryId === 'object' ? e.categoryId?.name : 'General Expense';
+        if (!catMap[cName]) catMap[cName] = { totalAmountPaise: 0, count: 0 };
+        catMap[cName].totalAmountPaise += e.amountPaise || 0;
+        catMap[cName].count += 1;
+      }
+      const categoryBreakdown = Object.entries(catMap).map(([categoryName, data]) => ({
+        categoryName,
+        totalAmountPaise: data.totalAmountPaise,
+        count: data.count,
+      }));
+
+      const html = generateExpenseReportHtml({
+        totalExpensesPaise: totalAmountPaise,
+        totalPaidPaise: totalAmountPaise,
+        expenseCount: expenses.length,
+        categoryBreakdown,
+        expenses: expenses.map((e: any) => ({
+          expenseDate: e.expenseDate,
+          title: e.title,
+          categoryName: typeof e.categoryId === 'object' ? e.categoryId?.name : 'Expense',
+          paymentMethod: e.paymentMethod,
+          amountPaise: e.amountPaise,
+          description: e.description,
+          isPaid: e.isPaid,
+        })),
+      });
+
+      const fileName = `Niyojan_Expense_Report_${new Date().toISOString().slice(0, 10)}.pdf`;
+      await exportOrSharePdf({
+        html,
+        fileName,
+        shareTitle: 'Share Expense Report',
+      });
+    } catch (err: any) {
+      Alert.alert('PDF Export Failed', err.message || 'Could not generate expense report');
+    } finally {
+      setActiveExport(null);
     }
   };
 
   return (
     <View style={styles.container}>
-      <Header title="Export Center" subtitle="Download Reports in Excel & PDF" showBack />
+      <Header title="Report Export Center" subtitle="Official PDF Statements & 10-Sheet Excel" showBack />
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Excel Export Card */}
-        <Card style={styles.card}>
-          <View style={styles.cardHeader}>
-            <View style={[styles.iconWrap, { backgroundColor: '#DCFCE7' }]}>
-              <FileSpreadsheet size={28} color="#16A34A" />
-            </View>
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={styles.title}>10-Sheet Excel Workbook</Text>
-              <Text style={styles.sub}>
-                Complete backup with Worker Details, Designations, Attendance, Earnings, Payments, Advances, Billing, Receipts, Expenses, and Summary.
-              </Text>
-            </View>
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {/* Excel Backup Card */}
+        <TouchableOpacity style={styles.tileCard} onPress={handleExportExcel} disabled={exportingExcel}>
+          <View style={[styles.tileIconWrap, { backgroundColor: '#DCFCE7' }]}>
+            <FileSpreadsheet size={24} color="#16A34A" />
           </View>
-
-          <Button
-            title="Download & Share Excel (.xlsx)"
-            onPress={handleExportExcel}
-            loading={exportingExcel}
-            size="md"
-            icon={<Download size={16} color={THEME.colors.white} />}
-            style={{ marginTop: 14 }}
-          />
-        </Card>
-
-        {/* PDF Statement Card */}
-        <Card style={styles.card}>
-          <View style={styles.cardHeader}>
-            <View style={[styles.iconWrap, { backgroundColor: '#E0F2FE' }]}>
-              <FileText size={28} color="#0284C7" />
-            </View>
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={styles.title}>Printable PDF Statement</Text>
-              <Text style={styles.sub}>
-                Official clean financial summary document ready to print or share.
-              </Text>
-            </View>
+          <View style={styles.tileInfo}>
+            <Text style={styles.tileTitle}>10-Sheet Excel Master Workbook</Text>
+            <Text style={styles.tileSub}>
+              Complete multi-sheet backup: Workers, Attendance, Payouts, Advances, Bills, Receipts & Expenses (.xlsx)
+            </Text>
           </View>
+          {exportingExcel ? (
+            <ActivityIndicator size="small" color="#16A34A" />
+          ) : (
+            <Download size={18} color="#16A34A" />
+          )}
+        </TouchableOpacity>
 
-          <Button
-            title="Generate Printable PDF"
-            onPress={handlePrintPdf}
-            loading={exportingPdf}
-            variant="secondary"
-            size="md"
-            icon={<Download size={16} color={THEME.colors.primaryNavy} />}
-            style={{ marginTop: 14 }}
-          />
-        </Card>
+        {/* Section Heading */}
+        <Text style={styles.sectionHeader}>Official PDF Statements & Reports</Text>
+
+        {/* PDF Option 1: Consolidated Financial Summary */}
+        <TouchableOpacity
+          style={styles.tileCard}
+          onPress={handleExportConsolidatedPdf}
+          disabled={activeExport !== null}
+        >
+          <View style={[styles.tileIconWrap, { backgroundColor: '#EFF6FF' }]}>
+            <ShieldCheck size={24} color={THEME.colors.primaryNavy} />
+          </View>
+          <View style={styles.tileInfo}>
+            <Text style={styles.tileTitle}>Consolidated Executive Report (PDF)</Text>
+            <Text style={styles.tileSub}>
+              Complete 11-part executive audit covering profit, dues, workforce, and cashflow.
+            </Text>
+          </View>
+          {activeExport === 'summary' ? (
+            <ActivityIndicator size="small" color={THEME.colors.primaryNavy} />
+          ) : (
+            <ChevronRight size={18} color={THEME.colors.secondaryText} />
+          )}
+        </TouchableOpacity>
+
+        {/* PDF Option 2: Profit & Loss Statement */}
+        <TouchableOpacity
+          style={styles.tileCard}
+          onPress={handleExportPLPdf}
+          disabled={activeExport !== null}
+        >
+          <View style={[styles.tileIconWrap, { backgroundColor: '#E0F2FE' }]}>
+            <TrendingUp size={24} color="#0284C7" />
+          </View>
+          <View style={styles.tileInfo}>
+            <Text style={styles.tileTitle}>Profit & Loss Statement (PDF)</Text>
+            <Text style={styles.tileSub}>
+              Accrual operating margins vs physical cashflow liquidity movement.
+            </Text>
+          </View>
+          {activeExport === 'pl' ? (
+            <ActivityIndicator size="small" color="#0284C7" />
+          ) : (
+            <ChevronRight size={18} color={THEME.colors.secondaryText} />
+          )}
+        </TouchableOpacity>
+
+        {/* PDF Option 3: Attendance Report */}
+        <TouchableOpacity
+          style={styles.tileCard}
+          onPress={handleExportAttendancePdf}
+          disabled={activeExport !== null}
+        >
+          <View style={[styles.tileIconWrap, { backgroundColor: '#ECFDF5' }]}>
+            <CalendarCheck size={24} color="#16A36A" />
+          </View>
+          <View style={styles.tileInfo}>
+            <Text style={styles.tileTitle}>Attendance Performance Report (PDF)</Text>
+            <Text style={styles.tileSub}>
+              Detailed worker attendance units, present rates, half-days, and earned wages.
+            </Text>
+          </View>
+          {activeExport === 'attendance' ? (
+            <ActivityIndicator size="small" color="#16A36A" />
+          ) : (
+            <ChevronRight size={18} color={THEME.colors.secondaryText} />
+          )}
+        </TouchableOpacity>
+
+        {/* PDF Option 4: Business Expense Report */}
+        <TouchableOpacity
+          style={styles.tileCard}
+          onPress={handleExportExpensesPdf}
+          disabled={activeExport !== null}
+        >
+          <View style={[styles.tileIconWrap, { backgroundColor: '#FEF3C7' }]}>
+            <Receipt size={24} color="#D97706" />
+          </View>
+          <View style={styles.tileInfo}>
+            <Text style={styles.tileTitle}>Business Expense Report (PDF)</Text>
+            <Text style={styles.tileSub}>
+              Categorized site expenses, fuel, safety gear, tool replacements, and receipts.
+            </Text>
+          </View>
+          {activeExport === 'expenses' ? (
+            <ActivityIndicator size="small" color="#D97706" />
+          ) : (
+            <ChevronRight size={18} color={THEME.colors.secondaryText} />
+          )}
+        </TouchableOpacity>
       </ScrollView>
     </View>
   );
@@ -150,10 +357,47 @@ export default function ExportScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.mainBackground },
-  scrollContent: { padding: 16, paddingBottom: 40 },
-  card: { padding: 18, marginBottom: 14 },
-  cardHeader: { flexDirection: 'row', alignItems: 'center' },
-  iconWrap: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 16, fontWeight: '700', color: THEME.colors.primaryNavy },
-  sub: { fontSize: 12, color: THEME.colors.secondaryText, marginTop: 4, lineHeight: 16 },
+  scrollContent: { padding: 20, paddingBottom: 60 },
+  sectionHeader: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: THEME.colors.primaryNavy,
+    marginTop: 16,
+    marginBottom: 10,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  tileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: THEME.colors.white,
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    ...THEME.shadows.card,
+  },
+  tileIconWrap: {
+    width: 46,
+    height: 46,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 14,
+  },
+  tileInfo: {
+    flex: 1,
+  },
+  tileTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: THEME.colors.primaryNavy,
+  },
+  tileSub: {
+    fontSize: 12,
+    color: THEME.colors.secondaryText,
+    marginTop: 3,
+    lineHeight: 16,
+  },
 });

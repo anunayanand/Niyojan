@@ -10,7 +10,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Plus, Receipt } from 'lucide-react-native';
+import { Plus, Receipt, Download } from 'lucide-react-native';
 import { THEME, formatINR } from '../../src/constants/theme';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
@@ -18,6 +18,7 @@ import { TransactionCard } from '../../components/TransactionCard';
 import { LoadingState } from '../../components/LoadingState';
 import { EmptyState } from '../../components/EmptyState';
 import { apiRequest } from '../../src/services/api';
+import { generateExpenseReportHtml, exportOrSharePdf } from '../../src/services/pdf';
 
 export default function ExpensesScreen() {
   const router = useRouter();
@@ -42,6 +43,53 @@ export default function ExpensesScreen() {
   const categories: any[] = categoriesData?.data || [];
   const totalAmountPaise = expenses.reduce((sum, e) => sum + (e.amountPaise || 0), 0);
 
+  const [exportingPdf, setExportingPdf] = useState(false);
+
+  const handleExportPdf = async () => {
+    setExportingPdf(true);
+    try {
+      const catMap: Record<string, { totalAmountPaise: number; count: number }> = {};
+      for (const e of expenses) {
+        const cName = typeof e.categoryId === 'object' ? e.categoryId?.name : 'General Expense';
+        if (!catMap[cName]) catMap[cName] = { totalAmountPaise: 0, count: 0 };
+        catMap[cName].totalAmountPaise += e.amountPaise || 0;
+        catMap[cName].count += 1;
+      }
+      const categoryBreakdown = Object.entries(catMap).map(([categoryName, data]) => ({
+        categoryName,
+        totalAmountPaise: data.totalAmountPaise,
+        count: data.count,
+      }));
+
+      const html = generateExpenseReportHtml({
+        totalExpensesPaise: totalAmountPaise,
+        totalPaidPaise: totalAmountPaise,
+        expenseCount: expenses.length,
+        categoryBreakdown,
+        expenses: expenses.map((e: any) => ({
+          expenseDate: e.expenseDate,
+          title: e.title,
+          categoryName: typeof e.categoryId === 'object' ? e.categoryId?.name : 'Expense',
+          paymentMethod: e.paymentMethod,
+          amountPaise: e.amountPaise,
+          description: e.description,
+          isPaid: e.isPaid,
+        })),
+      });
+
+      const fileName = `Niyojan_Expense_Report_${new Date().toISOString().slice(0, 10)}.pdf`;
+      await exportOrSharePdf({
+        html,
+        fileName,
+        shareTitle: 'Share Expense Report',
+      });
+    } catch (err: any) {
+      console.log('PDF export error:', err);
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
   const bottomPadding = Math.max(insets.bottom, 16) + 30;
 
   return (
@@ -51,14 +99,26 @@ export default function ExpensesScreen() {
         subtitle={`Total: ${formatINR(totalAmountPaise)}`}
         showBack
         rightAction={
-          <TouchableOpacity
-            style={styles.addBtn}
-            onPress={() => router.push('/finance/add-expense')}
-            activeOpacity={0.8}
-          >
-            <Plus size={15} color={THEME.colors.white} strokeWidth={2.5} />
-            <Text style={styles.addBtnText}>Add</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <TouchableOpacity
+              style={[styles.addBtn, { backgroundColor: THEME.colors.lightBlue }]}
+              onPress={handleExportPdf}
+              disabled={exportingPdf}
+              activeOpacity={0.8}
+            >
+              <Download size={14} color={THEME.colors.primaryNavy} strokeWidth={2.5} />
+              <Text style={[styles.addBtnText, { color: THEME.colors.primaryNavy }]}>PDF</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.addBtn}
+              onPress={() => router.push('/finance/add-expense')}
+              activeOpacity={0.8}
+            >
+              <Plus size={15} color={THEME.colors.white} strokeWidth={2.5} />
+              <Text style={styles.addBtnText}>Add</Text>
+            </TouchableOpacity>
+          </View>
         }
       />
 

@@ -8,13 +8,14 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { FileText, CheckCircle2, Lock } from 'lucide-react-native';
+import { FileText, CheckCircle2, Lock, Download } from 'lucide-react-native';
 import { THEME, formatINR } from '../../src/constants/theme';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
 import { Input } from '../../components/Input';
 import { Button } from '../../components/Button';
 import { apiRequest } from '../../src/services/api';
+import { generateCompanyBillingStatementHtml, exportOrSharePdf } from '../../src/services/pdf';
 
 export default function BillingDetailScreen() {
   const router = useRouter();
@@ -33,6 +34,36 @@ export default function BillingDetailScreen() {
   const [notes, setNotes] = useState('');
   const [generatedDraft, setGeneratedDraft] = useState<any>(null);
   const [errorMessage, setErrorMessage] = useState('');
+  const [exportingPdf, setExportingPdf] = useState(false);
+
+  const handleExportPdf = async () => {
+    if (!generatedDraft) return;
+    setExportingPdf(true);
+    try {
+      const html = generateCompanyBillingStatementHtml({
+        billingNumber: generatedDraft.billingNumber,
+        periodStart: generatedDraft.periodStart,
+        periodEnd: generatedDraft.periodEnd,
+        status: generatedDraft.status || 'draft',
+        totalAmountPaise: generatedDraft.totalAmountPaise || 0,
+        totalReceivedPaise: generatedDraft.totalReceivedPaise || 0,
+        outstandingPaise: generatedDraft.outstandingPaise || generatedDraft.totalAmountPaise || 0,
+        items: generatedDraft.items || [],
+        notes: generatedDraft.notes,
+      });
+
+      const fileName = `Niyojan_Company_Billing_${generatedDraft.billingNumber}.pdf`;
+      await exportOrSharePdf({
+        html,
+        fileName,
+        shareTitle: `Share Statement - ${generatedDraft.billingNumber}`,
+      });
+    } catch (err: any) {
+      Alert.alert('Export Error', err.message || 'Could not export billing PDF');
+    } finally {
+      setExportingPdf(false);
+    }
+  };
 
   const generateMutation = useMutation({
     mutationFn: () =>
@@ -154,14 +185,24 @@ export default function BillingDetailScreen() {
                 </View>
               ))}
 
-              <Button
-                title="Finalize & Lock Bill"
-                onPress={() => finalizeMutation.mutate(generatedDraft._id)}
-                loading={finalizeMutation.isPending}
-                icon={<Lock size={18} color={THEME.colors.white} />}
-                variant="primary"
-                style={{ marginTop: 16 }}
-              />
+              <View style={{ flexDirection: 'row', marginTop: 16 }}>
+                <Button
+                  title="Export PDF"
+                  onPress={handleExportPdf}
+                  loading={exportingPdf}
+                  icon={<Download size={16} color={THEME.colors.primaryNavy} />}
+                  variant="outline"
+                  style={{ flex: 1, marginRight: 8 }}
+                />
+                <Button
+                  title="Finalize & Lock Bill"
+                  onPress={() => finalizeMutation.mutate(generatedDraft._id)}
+                  loading={finalizeMutation.isPending}
+                  icon={<Lock size={16} color={THEME.colors.white} />}
+                  variant="primary"
+                  style={{ flex: 1, marginLeft: 8 }}
+                />
+              </View>
             </Card>
           </View>
         )}

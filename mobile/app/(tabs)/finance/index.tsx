@@ -32,6 +32,12 @@ import { SectionHeader } from '../../../components/SectionHeader';
 import { LoadingState } from '../../../components/LoadingState';
 import { EmptyState } from '../../../components/EmptyState';
 import { apiRequest } from '../../../src/services/api';
+import {
+  generateCompanyBillingStatementHtml,
+  generateCompanyPaymentReceiptHtml,
+  generateWorkerPaymentReceiptHtml,
+  exportOrSharePdf,
+} from '../../../src/services/pdf';
 
 type FinanceTab = 'overview' | 'billings' | 'receipts' | 'worker_ledger' | 'expenses';
 
@@ -88,6 +94,83 @@ export default function FinanceScreen() {
     cashPositionPaise: 0,
   };
 
+  const handleExportBillPdf = async (b: any) => {
+    try {
+      const res = await apiRequest<{ data: any }>(`/billing/${b._id}`);
+      const bill = res?.data || b;
+      const html = generateCompanyBillingStatementHtml({
+        billingNumber: bill.billingNumber,
+        periodStart: bill.periodStart,
+        periodEnd: bill.periodEnd,
+        status: bill.status,
+        totalAmountPaise: bill.totalAmountPaise,
+        totalReceivedPaise: bill.totalReceivedPaise || 0,
+        outstandingPaise: bill.outstandingPaise || bill.outstandingAmountPaise || 0,
+        items: bill.items || [],
+        notes: bill.notes,
+      });
+      const fileName = `Niyojan_Company_Billing_${bill.billingNumber}.pdf`;
+      await exportOrSharePdf({
+        html,
+        fileName,
+        shareTitle: `Share Billing Statement - ${bill.billingNumber}`,
+      });
+    } catch (err: any) {
+      console.log('PDF export error:', err);
+    }
+  };
+
+  const handleExportReceiptPdf = async (r: any) => {
+    try {
+      const html = generateCompanyPaymentReceiptHtml({
+        receiptNumber: r.receiptNumber || `RCP-${r._id.slice(-6).toUpperCase()}`,
+        paymentDate: r.paymentDate,
+        amountPaise: r.amountPaise,
+        paymentMethod: r.paymentMethod,
+        transactionReference: r.transactionReference || r.referenceNumber,
+        notes: r.notes,
+      });
+      const fileName = `Niyojan_Company_Receipt_${r._id.slice(-6).toUpperCase()}.pdf`;
+      await exportOrSharePdf({
+        html,
+        fileName,
+        shareTitle: 'Share Payment Receipt',
+      });
+    } catch (err: any) {
+      console.log('Receipt export error:', err);
+    }
+  };
+
+  const handleExportWorkerTxPdf = async (tx: any) => {
+    try {
+      const workerName = typeof tx.workerId === 'object' ? tx.workerId?.name : 'Worker';
+      const workerCode = typeof tx.workerId === 'object' ? tx.workerId?.workerCode : 'W';
+      const html = generateWorkerPaymentReceiptHtml({
+        receiptNumber: `PAY-${tx._id.slice(-6).toUpperCase()}`,
+        paymentDate: tx.paymentDate || tx.date,
+        worker: {
+          workerCode,
+          name: workerName,
+        },
+        transaction: {
+          amountPaise: tx.amountPaise,
+          type: tx.type,
+          paymentMethod: tx.paymentMethod,
+          transactionReference: tx.transactionReference,
+          notes: tx.notes,
+        },
+      });
+      const fileName = `Niyojan_Worker_Receipt_${workerCode}_${tx._id.slice(-6).toUpperCase()}.pdf`;
+      await exportOrSharePdf({
+        html,
+        fileName,
+        shareTitle: `Share Payment Receipt - ${workerName}`,
+      });
+    } catch (err: any) {
+      console.log('Worker receipt error:', err);
+    }
+  };
+
   const billings: any[] = billingData?.data || [];
   const receipts: any[] = receiptData?.data || [];
   const workerTx: any[] = workerTxData?.data || [];
@@ -95,9 +178,9 @@ export default function FinanceScreen() {
 
   const tabs: { id: FinanceTab; label: string }[] = [
     { id: 'overview', label: 'Overview' },
-    { id: 'billings', label: 'Billing' },
-    { id: 'receipts', label: 'Receipts' },
-    { id: 'worker_ledger', label: 'Payouts' },
+    { id: 'billings', label: 'Company Bills' },
+    { id: 'receipts', label: 'Money In' },
+    { id: 'worker_ledger', label: 'Worker Payouts' },
     { id: 'expenses', label: 'Expenses' },
   ];
 
@@ -116,7 +199,7 @@ export default function FinanceScreen() {
             activeOpacity={0.8}
           >
             <Plus size={15} color={THEME.colors.white} strokeWidth={2.5} />
-            <Text style={styles.headerBtnText}>Receipt</Text>
+            <Text style={styles.headerBtnText}>+ Payment In</Text>
           </TouchableOpacity>
         }
       />
@@ -157,7 +240,7 @@ export default function FinanceScreen() {
             <Card style={styles.profitCard} variant="surface">
               <View style={styles.profitHeaderRow}>
                 <View>
-                  <Text style={styles.profitOverheadLabel}>Net Operating Profit</Text>
+                  <Text style={styles.profitOverheadLabel}>Net Profit</Text>
                   <Text
                     style={[
                       styles.profitAmount,
@@ -204,12 +287,12 @@ export default function FinanceScreen() {
 
               <View style={styles.profitBreakdownRow}>
                 <View style={styles.profitSubCol}>
-                  <Text style={styles.profitSubLabel}>Revenue Earned</Text>
+                  <Text style={styles.profitSubLabel}>Total Billed</Text>
                   <Text style={styles.profitSubVal}>{formatINR(fin.revenueEarnedPaise)}</Text>
                 </View>
 
                 <View style={styles.profitSubCol}>
-                  <Text style={styles.profitSubLabel}>Wages Accrued</Text>
+                  <Text style={styles.profitSubLabel}>Wages Earned</Text>
                   <Text style={styles.profitSubVal}>{formatINR(fin.workerWagesAccruedPaise)}</Text>
                 </View>
 
@@ -224,7 +307,7 @@ export default function FinanceScreen() {
             <Card style={styles.cashCard}>
               <View style={styles.cashRow}>
                 <View>
-                  <Text style={styles.cashLabel}>Net Cash In Hand</Text>
+                  <Text style={styles.cashLabel}>Net Cash in Hand</Text>
                   <Text
                     style={[
                       styles.cashAmount,
@@ -244,17 +327,17 @@ export default function FinanceScreen() {
                 </View>
               </View>
               <Text style={styles.cashNote}>
-                Company Receipts ({formatINR(fin.companyReceiptsPaise)}) − Worker Payouts (
+                Company Payments In ({formatINR(fin.companyReceiptsPaise)}) − Paid to Workers (
                 {formatINR(fin.workerPaymentsPaise + fin.advancesPaidPaise)}) − Expenses (
                 {formatINR(fin.businessExpensesPaise)})
               </Text>
             </Card>
 
             {/* Company Financials KPI Grid */}
-            <SectionHeader title="Company Receivables & Billing" />
+            <SectionHeader title="Company Bills & Payments Due" />
             <View style={styles.kpiRow}>
               <KPIStatCard
-                label="Total Revenue"
+                label="Total Billed"
                 value={fin.revenueEarnedPaise}
                 sublabel="Finalized company bills"
                 icon={<TrendingUp size={16} color={THEME.colors.primaryNavy} />}
@@ -262,9 +345,9 @@ export default function FinanceScreen() {
                 onPress={() => setActiveTab('billings')}
               />
               <KPIStatCard
-                label="Outstanding Due"
+                label="Pending from Company"
                 value={fin.companyReceivablesPaise}
-                sublabel="Pending from company"
+                sublabel="Money owed by client"
                 icon={<Clock size={16} color={THEME.colors.warning} />}
                 iconBgColor={THEME.colors.warningBg}
                 badgeText={fin.companyReceivablesPaise > 0 ? 'Pending' : 'Clear'}
@@ -274,10 +357,10 @@ export default function FinanceScreen() {
             </View>
 
             {/* Worker Wages & Payouts KPI Grid */}
-            <SectionHeader title="Workforce Wages & Payables" />
+            <SectionHeader title="Worker Wages & Pending Payouts" />
             <View style={styles.kpiRow}>
               <KPIStatCard
-                label="Outstanding Wages"
+                label="Pending Wages to Pay"
                 value={fin.outstandingWorkerWagesPaise}
                 sublabel="Remaining to pay staff"
                 icon={<Clock size={16} color={THEME.colors.danger} />}
@@ -287,9 +370,9 @@ export default function FinanceScreen() {
                 onPress={() => setActiveTab('worker_ledger')}
               />
               <KPIStatCard
-                label="Advances Disbursed"
+                label="Advances Given"
                 value={fin.advancesPaidPaise}
-                sublabel={`Balance: ${formatINR(fin.advanceBalancePaise)}`}
+                sublabel={`Advance balance: ${formatINR(fin.advanceBalancePaise)}`}
                 icon={<ArrowDownLeft size={16} color={THEME.colors.primaryBlue} />}
                 iconBgColor={THEME.colors.softBlueSurface}
                 onPress={() => setActiveTab('worker_ledger')}
@@ -368,17 +451,17 @@ export default function FinanceScreen() {
           </View>
         )}
 
-        {/* ==================== TAB 3: COMPANY RECEIPTS ==================== */}
+        {/* ==================== TAB 3: COMPANY PAYMENTS IN ==================== */}
         {activeTab === 'receipts' && (
           <View style={styles.tabBlock}>
             <View style={styles.subHeaderActionRow}>
-              <Text style={styles.listSectionTitle}>Receipts Received ({receipts.length})</Text>
+              <Text style={styles.listSectionTitle}>Company Payments In ({receipts.length})</Text>
               <TouchableOpacity
                 style={styles.pillActionBtn}
                 onPress={() => router.push('/finance/record-receipt')}
               >
                 <Plus size={13} color={THEME.colors.primaryBlue} style={{ marginRight: 4 }} />
-                <Text style={styles.pillActionText}>Log Receipt</Text>
+                <Text style={styles.pillActionText}>+ Payment In</Text>
               </TouchableOpacity>
             </View>
 
@@ -388,18 +471,19 @@ export default function FinanceScreen() {
                   key={r._id}
                   type="company_receipt"
                   title={r.notes || 'Company Payment Received'}
-                  subtitle={r.referenceNumber ? `Ref: ${r.referenceNumber}` : undefined}
+                  subtitle={r.referenceNumber ? `Ref: ${r.referenceNumber} • Tap for PDF Receipt` : 'Tap to Download Receipt'}
                   date={r.paymentDate}
                   amountPaise={r.amountPaise}
                   paymentMethod={r.paymentMethod}
                   status="Received"
+                  onPress={() => handleExportReceiptPdf(r)}
                 />
               ))
             ) : (
               <EmptyState
-                title="No Receipts Recorded"
-                message="Log company installments, advances, and settled invoices."
-                actionLabel="Record Receipt"
+                title="No Company Payments Recorded"
+                message="Record payments received from company via bank transfer, RTGS, UPI, or cash."
+                actionLabel="Receive Payment"
                 onAction={() => router.push('/finance/record-receipt')}
               />
             )}
@@ -430,18 +514,19 @@ export default function FinanceScreen() {
                     key={tx._id}
                     type={tx.type}
                     title={`${workerName} (${tx.type === 'advance' ? 'Advance' : 'Wage Payout'})`}
-                    subtitle={tx.notes || undefined}
+                    subtitle={tx.notes ? `${tx.notes} • Tap for PDF Receipt` : 'Tap to Download Payment Receipt'}
                     date={tx.date}
                     amountPaise={tx.amountPaise}
                     paymentMethod={tx.paymentMethod}
                     status={tx.isReversed ? 'Reversed' : 'Completed'}
+                    onPress={() => handleExportWorkerTxPdf(tx)}
                   />
                 );
               })
             ) : (
               <EmptyState
-                title="No Payouts Yet"
-                message="Record salary disbursements and advances given to workers."
+                title="No Payouts Recorded"
+                message="Record salary payments or disburse advances to active workers."
                 actionLabel="Pay Worker"
                 onAction={() => router.push('/finance/record-payment')}
               />

@@ -11,7 +11,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CheckCheck, RefreshCw, Check, Clock, X } from 'lucide-react-native';
+import { CheckCheck, RefreshCw, Check, Clock, X, Download } from 'lucide-react-native';
 import { THEME } from '../../../src/constants/theme';
 import { AppHeader } from '../../../components/AppHeader';
 import { DateSelector } from '../../../components/DateSelector';
@@ -22,6 +22,7 @@ import { apiRequest } from '../../../src/services/api';
 import { SyncService } from '../../../src/services/syncService';
 import { cacheWorkers, queueAttendanceOperation } from '../../../src/database/sqlite';
 import { IWorker } from '../../../src/types';
+import { generateAttendanceReportHtml, exportOrSharePdf } from '../../../src/services/pdf';
 
 export default function AttendanceScreen() {
   const router = useRouter();
@@ -146,6 +147,65 @@ export default function AttendanceScreen() {
     }
   }
 
+  const [exportingPdf, setExportingPdf] = useState(false);
+
+  const handleExportPdf = async () => {
+    setExportingPdf(true);
+    try {
+      const summary = workers.map((w: any) => {
+        const rec = attendanceMap.get(w._id);
+        const isPres = rec?.status === 'present';
+        const isHalf = rec?.status === 'half_day';
+        const isAbs = rec?.status === 'absent';
+        return {
+          workerCode: w.workerCode,
+          name: w.name,
+          designation: typeof w.designationId === 'object' ? w.designationId?.name : 'Worker',
+          presentDays: isPres ? 1 : 0,
+          halfDays: isHalf ? 1 : 0,
+          absentDays: isAbs ? 1 : 0,
+          effectiveDays: isPres ? 1 : isHalf ? 0.5 : 0,
+          totalWorkerWagesPaise: isPres
+            ? w.workerDailyWagePaise
+            : isHalf
+            ? Math.round(w.workerDailyWagePaise / 2)
+            : 0,
+          totalCompanyAmountPaise: isPres
+            ? w.companyDailyRatePaise
+            : isHalf
+            ? Math.round(w.companyDailyRatePaise / 2)
+            : 0,
+        };
+      });
+
+      const effectiveUnits = presentCount + halfDayCount * 0.5;
+      const rate = workers.length > 0 ? Math.round((effectiveUnits / workers.length) * 100) : 0;
+
+      const html = generateAttendanceReportHtml({
+        periodStart: selectedDate,
+        periodEnd: selectedDate,
+        totalWorkers: workers.length,
+        totalPresentUnits: presentCount,
+        totalHalfDays: halfDayCount,
+        totalAbsentDays: absentCount,
+        totalEffectiveDays: effectiveUnits,
+        attendancePercentage: rate,
+        workerSummary: summary,
+      });
+
+      const fileName = `Niyojan_Attendance_${selectedDate}.pdf`;
+      await exportOrSharePdf({
+        html,
+        fileName,
+        shareTitle: `Share Attendance - ${selectedDate}`,
+      });
+    } catch (err: any) {
+      Alert.alert('Export Failed', err.message || 'Could not export attendance PDF');
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
   const bottomPadding = Math.max(insets.bottom, 12) + 96;
 
   return (
@@ -155,15 +215,27 @@ export default function AttendanceScreen() {
         title="Attendance"
         subtitle={`Roll call for ${selectedDate}`}
         rightAction={
-          <TouchableOpacity
-            style={styles.syncBtn}
-            onPress={handleSync}
-            disabled={syncing}
-            activeOpacity={0.7}
-          >
-            <RefreshCw size={15} color={THEME.colors.primaryBlue} />
-            <Text style={styles.syncBtnText}>{syncing ? 'Syncing...' : 'Sync'}</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <TouchableOpacity
+              style={styles.syncBtn}
+              onPress={handleExportPdf}
+              disabled={exportingPdf}
+              activeOpacity={0.7}
+            >
+              <Download size={14} color={THEME.colors.primaryNavy} />
+              <Text style={[styles.syncBtnText, { color: THEME.colors.primaryNavy }]}>PDF</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.syncBtn}
+              onPress={handleSync}
+              disabled={syncing}
+              activeOpacity={0.7}
+            >
+              <RefreshCw size={14} color={THEME.colors.primaryBlue} />
+              <Text style={styles.syncBtnText}>{syncing ? '...' : 'Sync'}</Text>
+            </TouchableOpacity>
+          </View>
         }
       />
 

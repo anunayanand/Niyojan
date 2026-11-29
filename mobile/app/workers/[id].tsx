@@ -34,6 +34,7 @@ import { TransactionCard } from '../../components/TransactionCard';
 import { Button } from '../../components/Button';
 import { LoadingState } from '../../components/LoadingState';
 import { apiRequest } from '../../src/services/api';
+import { generateWorkerPaymentReceiptHtml, exportOrSharePdf } from '../../src/services/pdf';
 
 type WorkerTab = 'overview' | 'attendance' | 'transactions' | 'details';
 
@@ -60,6 +61,42 @@ export default function WorkerProfileScreen() {
     queryFn: () => apiRequest(`/workers/${id}/transactions`),
     enabled: activeTab === 'transactions',
   });
+
+  const handleExportReceiptPdf = async (tx: any) => {
+    try {
+      const designationName =
+        typeof worker?.designationId === 'object'
+          ? worker?.designationId?.name
+          : 'Worker';
+
+      const html = generateWorkerPaymentReceiptHtml({
+        receiptNumber: `PAY-${tx._id.slice(-6).toUpperCase()}`,
+        paymentDate: tx.date || tx.paymentDate || new Date().toISOString(),
+        worker: {
+          workerCode: worker.workerCode,
+          name: worker.name,
+          designationName,
+          phone: worker.phone,
+        },
+        transaction: {
+          amountPaise: tx.amountPaise,
+          type: tx.type,
+          paymentMethod: tx.paymentMethod,
+          transactionReference: tx.transactionReference,
+          notes: tx.notes,
+        },
+      });
+
+      const fileName = `Niyojan_Receipt_${worker.workerCode}_${tx._id.slice(-6).toUpperCase()}.pdf`;
+      await exportOrSharePdf({
+        html,
+        fileName,
+        shareTitle: `Share Payment Receipt - ${worker.name}`,
+      });
+    } catch (err: any) {
+      console.log('PDF error:', err);
+    }
+  };
 
   const statusMutation = useMutation({
     mutationFn: (isActive: boolean) =>
@@ -244,7 +281,7 @@ export default function WorkerProfileScreen() {
             {/* Financial Summary KPI Cards */}
             <View style={styles.kpiRow}>
               <KPIStatCard
-                label="Total Wages Accrued"
+                label="Total Wages Earned"
                 value={financials?.totalEarnedPaise || 0}
                 sublabel="Cumulative work earnings"
                 icon={<IndianRupee size={16} color={THEME.colors.primaryBlue} />}
@@ -261,7 +298,7 @@ export default function WorkerProfileScreen() {
 
             <View style={styles.kpiRow}>
               <KPIStatCard
-                label="Outstanding Wage Due"
+                label="Pending Wages to Pay"
                 value={financials?.outstandingWagePaise || 0}
                 sublabel={
                   (financials?.outstandingWagePaise || 0) > 0
@@ -274,7 +311,7 @@ export default function WorkerProfileScreen() {
                 badgeVariant={(financials?.outstandingWagePaise || 0) > 0 ? 'danger' : 'success'}
               />
               <KPIStatCard
-                label="Advance Balance"
+                label="Advance Given / Balance"
                 value={financials?.advanceBalancePaise || 0}
                 sublabel="Carried forward advance"
                 icon={<ArrowDownLeft size={16} color={THEME.colors.warning} />}
@@ -285,12 +322,20 @@ export default function WorkerProfileScreen() {
             {/* Quick Actions */}
             <View style={styles.actionBtnRow}>
               <Button
-                title="Pay Salary or Advance"
+                title="Pay / Advance"
                 size="md"
                 onPress={() =>
                   router.push(`/finance/record-payment?workerId=${worker._id}`)
                 }
-                style={{ flex: 1 }}
+                style={{ flex: 1, marginRight: 6 }}
+              />
+              <Button
+                title="Statement (PDF)"
+                size="md"
+                variant="outline"
+                icon={<FileText size={16} color={THEME.colors.primaryNavy} />}
+                onPress={() => router.push(`/workers/statement?id=${worker._id}`)}
+                style={{ flex: 1, marginLeft: 6 }}
               />
             </View>
 
@@ -369,10 +414,12 @@ export default function WorkerProfileScreen() {
                   key={tx._id}
                   type={tx.type}
                   title={tx.notes || (tx.type === 'advance' ? 'Advance Payment' : 'Wage Payout')}
+                  subtitle="Tap to Download PDF Receipt"
                   date={tx.date}
                   amountPaise={tx.amountPaise}
                   paymentMethod={tx.paymentMethod}
                   status={tx.isReversed ? 'Reversed' : 'Completed'}
+                  onPress={() => handleExportReceiptPdf(tx)}
                 />
               ))
             ) : (
