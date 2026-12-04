@@ -201,6 +201,97 @@ export class ImportController {
         }
       }
 
+      // 3. Import Attendance (if sheet present)
+      if (workbook.SheetNames.includes('Attendance')) {
+        const rows = XLSX.utils.sheet_to_json<any>(workbook.Sheets['Attendance']);
+        for (let i = 0; i < rows.length; i++) {
+          totalRows++;
+          const row = rows[i];
+          const date = (row['Date'] || row['date'] || '').toString().trim();
+          const workerCode = (row['Worker Code'] || row['workerCode'] || '').toString().trim().toUpperCase();
+          const rawStatus = (row['Status'] || row['status'] || 'present').toString().trim().toLowerCase();
+
+          if (!date || !workerCode) {
+            errors.push({ sheet: 'Attendance', row: i + 2, message: 'Date and Worker Code are required' });
+            continue;
+          }
+
+          const worker = await Worker.findOne({ workerCode });
+          if (!worker) {
+            errors.push({ sheet: 'Attendance', row: i + 2, message: `Worker not found: ${workerCode}` });
+            continue;
+          }
+
+          const status =
+            rawStatus === 'half_day' || rawStatus === 'half day'
+              ? ATTENDANCE_STATUS.HALF_DAY
+              : rawStatus === 'absent'
+              ? ATTENDANCE_STATUS.ABSENT
+              : ATTENDANCE_STATUS.PRESENT;
+          const fraction = status === ATTENDANCE_STATUS.PRESENT ? 1 : status === ATTENDANCE_STATUS.HALF_DAY ? 0.5 : 0;
+
+          await Attendance.findOneAndUpdate(
+            { workerId: worker._id, date },
+            {
+              workerId: worker._id,
+              date,
+              status,
+              attendanceFraction: fraction,
+              companyRateSnapshotPaise: worker.companyDailyRatePaise,
+              workerWageSnapshotPaise: worker.workerDailyWagePaise,
+              companyAmountPaise: Math.round(worker.companyDailyRatePaise * fraction),
+              workerWagePaise: Math.round(worker.workerDailyWagePaise * fraction),
+              notes: (row['Notes'] || row['notes'] || '').toString().trim() || undefined,
+              createdBy: adminId,
+            },
+            { upsert: true, new: true }
+          );
+          importedRows++;
+        }
+      }
+
+      // 4. Import Expenses (if sheet present)
+      if (workbook.SheetNames.includes('Expenses')) {
+        const rows = XLSX.utils.sheet_to_json<any>(workbook.Sheets['Expenses']);
+        for (let i = 0; i < rows.length; i++) {
+          totalRows++;
+          const row = rows[i];
+          const dateStr = (row['Date'] || row['date'] || '').toString().trim();
+          const title = (row['Title'] || row['title'] || '').toString().trim();
+          const catName = (row['Category'] || row['category'] || 'General').toString().trim();
+          const amountInr = parseFloat(row['Amount (INR)'] || row['amount'] || '0');
+          const methodRaw = (row['Method'] || row['method'] || 'cash').toString().trim().toLowerCase();
+          const paidRaw = (row['Paid Status'] || row['status'] || 'Paid').toString().trim().toLowerCase();
+
+          if (!title || isNaN(amountInr) || amountInr <= 0) {
+            errors.push({ sheet: 'Expenses', row: i + 2, message: 'Title and positive Amount (INR) are required' });
+            continue;
+          }
+
+          const category = await ExpenseCategory.findOneAndUpdate(
+            { name: catName },
+            { name: catName, isDefault: false },
+            { upsert: true, new: true }
+          );
+
+          const paymentMethod = Object.values(PAYMENT_METHODS).includes(methodRaw as any)
+            ? methodRaw
+            : PAYMENT_METHODS.CASH;
+
+          await Expense.create({
+            title,
+            categoryId: category._id,
+            amountPaise: Math.round(amountInr * 100),
+            expenseDate: dateStr ? new Date(dateStr) : new Date(),
+            paymentMethod,
+            isPaid: paidRaw !== 'unpaid',
+            description: (row['Description'] || row['desc'] || '').toString().trim() || undefined,
+            createdBy: adminId,
+          });
+          importedRows++;
+        }
+      }
+
       // Create import batch record
       const batch = await ImportBatch.create({
         fileName: req.file.originalname,

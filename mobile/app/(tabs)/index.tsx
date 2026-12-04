@@ -42,7 +42,7 @@ import { useAuthStore } from '../../src/store/authStore';
 export default function DashboardScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { admin } = useAuthStore();
+  const { admin, avatarUri } = useAuthStore();
   const [selectedDate, setSelectedDate] = useState(new Date());
 
   const { data, isLoading, error, refetch, isRefetching } = useQuery({
@@ -84,7 +84,8 @@ export default function DashboardScreen() {
       value: (m.billingPaise || 0) / 100, // in Rupees for display
     })) || [];
 
-  const adminName = admin?.name || 'Administrator';
+  const adminName = admin?.name || 'Anunay';
+  const firstName = adminName.trim().split(/\s+/)[0] || 'Anunay';
   const avatarInitials = adminName
     .split(' ')
     .map((n) => n[0])
@@ -93,18 +94,16 @@ export default function DashboardScreen() {
     .toUpperCase();
 
   // Bottom padding so last card is completely above the floating bottom bar
-  const bottomPadding = Math.max(insets.bottom, 12) + 96;
+  const bottomPadding = Math.max(insets.bottom, 14) + 132;
 
   return (
     <View style={styles.container}>
       {/* Top Header */}
       <AppHeader
-        greeting={`Good Morning, ${adminName}`}
+        greeting={`Good Morning ${firstName}`}
         subtitle="Here's your workforce overview for today."
-        showNotification
-        notificationCount={pendingData?.data?.pendingBillings?.length || 0}
-        onNotificationPress={() => router.push('/finance')}
         avatarText={avatarInitials}
+        avatarUri={avatarUri}
         onAvatarPress={() => router.push('/reports')}
       />
 

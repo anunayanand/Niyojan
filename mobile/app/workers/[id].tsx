@@ -171,7 +171,7 @@ export default function WorkerProfileScreen() {
     { id: 'details', label: 'Details' },
   ];
 
-  const bottomPadding = Math.max(insets.bottom, 16) + 40;
+  const bottomPadding = Math.max(insets.bottom, 14) + 132;
 
   return (
     <View style={styles.container}>
@@ -327,7 +327,7 @@ export default function WorkerProfileScreen() {
                 onPress={() =>
                   router.push(`/finance/record-payment?workerId=${worker._id}`)
                 }
-                style={{ flex: 1, marginRight: 6 }}
+                style={{ flex: 1 }}
               />
               <Button
                 title="Statement (PDF)"
@@ -335,7 +335,7 @@ export default function WorkerProfileScreen() {
                 variant="outline"
                 icon={<FileText size={16} color={THEME.colors.primaryNavy} />}
                 onPress={() => router.push(`/workers/statement?id=${worker._id}`)}
-                style={{ flex: 1, marginLeft: 6 }}
+                style={{ flex: 1 }}
               />
             </View>
 
@@ -608,10 +608,13 @@ const styles = StyleSheet.create({
   },
   kpiRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 10,
     marginBottom: 4,
   },
   actionBtnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     marginVertical: 6,
   },
   rateCard: {

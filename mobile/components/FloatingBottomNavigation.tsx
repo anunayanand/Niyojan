@@ -4,9 +4,9 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRouter, usePathname, useSegments } from 'expo-router';
 import {
   LayoutDashboard,
   Users,
@@ -17,60 +17,28 @@ import {
 import { THEME } from '../src/constants/theme';
 import { QuickActionSheet } from './QuickActionSheet';
 
-interface FloatingBottomNavigationProps {
-  state: any;
-  descriptors?: any;
-  navigation?: any;
-  emitter?: any;
-  navigateToTab?: (routeKey: string) => void;
-  insets?: any;
-}
-
-export const FloatingBottomNavigation: React.FC<FloatingBottomNavigationProps> = ({
-  state,
-  navigation,
-  emitter,
-  navigateToTab,
-}) => {
+export const FloatingBottomNavigation: React.FC = () => {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const pathname = usePathname();
+  const segments = useSegments();
   const [showQuickActions, setShowQuickActions] = useState(false);
 
-  const currentRouteName = state?.routes?.[state?.index]?.name;
-
-  const navigateTo = (routeName: string) => {
-    const route = state?.routes?.find((r: any) => r.name === routeName);
-    if (!route) {
-      if (navigation?.navigate) {
-        navigation.navigate(routeName);
-      }
-      return;
-    }
-
-    const emitFn = emitter?.emit || navigation?.emit;
-    const event = emitFn
-      ? emitFn({
-          type: 'tabPress',
-          target: route.key,
-          canPreventDefault: true,
-        })
-      : { defaultPrevented: false };
-
-    if (!event?.defaultPrevented) {
-      if (navigateToTab) {
-        navigateToTab(route.key);
-      } else if (navigation?.navigate) {
-        navigation.navigate(route.name);
-      }
-    }
+  const navigateTo = (targetPath: '/(tabs)' | '/(tabs)/workers' | '/(tabs)/finance' | '/(tabs)/reports') => {
+    router.replace(targetPath as any);
   };
 
-  const isHomeActive = currentRouteName === 'index';
-  const isWorkersActive = currentRouteName === 'workers/index';
-  const isFinanceActive = currentRouteName === 'finance/index';
-  const isProfileActive = currentRouteName === 'reports/index';
+  const isWorkersActive = pathname.includes('/workers') || pathname.includes('/attendance');
+  const isFinanceActive = pathname.includes('/finance');
+  const isProfileActive = pathname.includes('/reports') || pathname.includes('/settings');
+  const isHomeActive =
+    !isWorkersActive &&
+    !isFinanceActive &&
+    !isProfileActive &&
+    (pathname === '/' || segments[0] === '(tabs)');
 
-  // Bottom positioning accounting for Android/iOS system navigation bar
-  const bottomOffset = Math.max(insets.bottom, 12);
+  // Lifted bottom positioning so the bar clearly floats above the system navigation bar
+  const bottomOffset = Math.max(insets.bottom, 14) + 16;
 
   return (
     <>
@@ -83,7 +51,7 @@ export const FloatingBottomNavigation: React.FC<FloatingBottomNavigationProps> =
           <TouchableOpacity
             style={styles.tabItem}
             activeOpacity={0.7}
-            onPress={() => navigateTo('index')}
+            onPress={() => navigateTo('/(tabs)')}
           >
             <LayoutDashboard
               size={22}
@@ -103,7 +71,7 @@ export const FloatingBottomNavigation: React.FC<FloatingBottomNavigationProps> =
           <TouchableOpacity
             style={styles.tabItem}
             activeOpacity={0.7}
-            onPress={() => navigateTo('workers/index')}
+            onPress={() => navigateTo('/(tabs)/workers')}
           >
             <Users
               size={22}
@@ -126,7 +94,7 @@ export const FloatingBottomNavigation: React.FC<FloatingBottomNavigationProps> =
           <TouchableOpacity
             style={styles.tabItem}
             activeOpacity={0.7}
-            onPress={() => navigateTo('finance/index')}
+            onPress={() => navigateTo('/(tabs)/finance')}
           >
             <IndianRupee
               size={22}
@@ -146,7 +114,7 @@ export const FloatingBottomNavigation: React.FC<FloatingBottomNavigationProps> =
           <TouchableOpacity
             style={styles.tabItem}
             activeOpacity={0.7}
-            onPress={() => navigateTo('reports/index')}
+            onPress={() => navigateTo('/(tabs)/reports')}
           >
             <User
               size={22}
@@ -163,7 +131,7 @@ export const FloatingBottomNavigation: React.FC<FloatingBottomNavigationProps> =
           </TouchableOpacity>
         </View>
 
-        {/* Center Raised FAB (Signature reference 1) */}
+        {/* Center Raised FAB */}
         <View style={styles.fabWrapper} pointerEvents="box-none">
           <View style={styles.fabNotchBackground}>
             <TouchableOpacity
@@ -198,14 +166,18 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 64,
     backgroundColor: THEME.colors.white,
-    borderRadius: 28,
+    borderRadius: 30,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 12,
     borderWidth: 1,
     borderColor: '#E8EDF5',
-    ...THEME.shadows.floating,
+    shadowColor: '#173B70',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.16,
+    shadowRadius: 22,
+    elevation: 12,
   },
   tabItem: {
     flex: 1,
@@ -231,7 +203,7 @@ const styles = StyleSheet.create({
   },
   fabWrapper: {
     position: 'absolute',
-    top: -20,
+    top: -22,
     alignSelf: 'center',
     zIndex: 1000,
   },
@@ -239,17 +211,22 @@ const styles = StyleSheet.create({
     width: 68,
     height: 68,
     borderRadius: 34,
-    backgroundColor: THEME.colors.mainBackground,
+    backgroundColor: '#F7F9FD',
     alignItems: 'center',
     justifyContent: 'center',
+    padding: 5,
   },
   centerFab: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
     backgroundColor: THEME.colors.primaryBlue,
     alignItems: 'center',
     justifyContent: 'center',
-    ...THEME.shadows.fab,
+    shadowColor: '#2563EB',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.35,
+    shadowRadius: 14,
+    elevation: 10,
   },
 });

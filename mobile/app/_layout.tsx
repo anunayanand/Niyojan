@@ -7,6 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useSecurityStore } from '../src/store/securityStore';
 import { useAuthStore } from '../src/store/authStore';
 import { OpeningAnimationScreen } from '../components/OpeningAnimationScreen';
+import { FloatingBottomNavigation } from '../components/FloatingBottomNavigation';
 import { SyncService } from '../src/services/syncService';
 import '../global.css';
 
@@ -84,7 +85,11 @@ function NavigationGuard() {
 
     switch (securityState) {
       case 'UNAUTHENTICATED':
-        if (currentAuthScreen !== 'login' && currentAuthScreen !== 'forgot-password') {
+        if (
+          currentAuthScreen !== 'login' &&
+          currentAuthScreen !== 'forgot-password' &&
+          String(currentAuthScreen) !== 'setup'
+        ) {
           router.replace('/(auth)/login');
         }
         break;
@@ -184,7 +189,18 @@ function NavigationGuard() {
           name="reports/import"
           options={{ presentation: 'card', headerShown: false }}
         />
+        <Stack.Screen
+          name="notes/index"
+          options={{ presentation: 'card', headerShown: false }}
+        />
       </Stack>
+
+      {/* Global Floating Bottom Navigation on all authenticated screens */}
+      {hasCompletedOpeningAnimation &&
+      securityState === 'AUTHENTICATED' &&
+      segments[0] !== '(auth)' ? (
+        <FloatingBottomNavigation />
+      ) : null}
 
       {/* Opening Animation Overlay */}
       {!hasCompletedOpeningAnimation ? (

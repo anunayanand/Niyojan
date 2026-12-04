@@ -23,10 +23,17 @@ export default function RecordReceiptScreen() {
   const queryClient = useQueryClient();
 
   const [amountRupees, setAmountRupees] = useState('');
+  const [commissionPercentStr, setCommissionPercentStr] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState<'bank_transfer' | 'upi' | 'cash'>('bank_transfer');
   const [transactionReference, setTransactionReference] = useState('');
   const [notes, setNotes] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+
+  const grossRupees = parseFloat(amountRupees || '0') || 0;
+  const commissionPct = Math.max(0, Math.min(100, parseFloat(commissionPercentStr || '0') || 0));
+  const grossPaise = Math.round(grossRupees * 100);
+  const commissionPaise = Math.round((grossPaise * commissionPct) / 100);
+  const netPaise = Math.max(0, grossPaise - commissionPaise);
 
   // Fetch unpaid or partially paid billing periods for allocation
   const { data: outstandingData } = useQuery({
@@ -46,8 +53,6 @@ export default function RecordReceiptScreen() {
 
   const receiptMutation = useMutation({
     mutationFn: async () => {
-      const amountPaise = Math.round(parseFloat(amountRupees || '0') * 100);
-
       // Prepare allocations array
       const allocArray: Array<{ billingPeriodId: string; amountPaise: number }> = [];
       for (const [bId, val] of Object.entries(allocations)) {
@@ -63,7 +68,9 @@ export default function RecordReceiptScreen() {
       return apiRequest('/company-payments', {
         method: 'POST',
         body: JSON.stringify({
-          amountPaise,
+          grossAmountPaise: grossPaise,
+          commissionPercent: commissionPct,
+          amountPaise: netPaise,
           paymentMethod,
           transactionReference: transactionReference.trim() || undefined,
           notes: notes.trim() || undefined,
@@ -88,6 +95,15 @@ export default function RecordReceiptScreen() {
     const amt = parseFloat(amountRupees);
     if (isNaN(amt) || amt <= 0) {
       setErrorMessage('Please enter a valid receipt amount');
+      return;
+    }
+    const pct = parseFloat(commissionPercentStr || '0');
+    if (isNaN(pct) || pct < 0 || pct >= 100) {
+      setErrorMessage('Company Commission % must be between 0 and 99.99');
+      return;
+    }
+    if (netPaise <= 0) {
+      setErrorMessage('Net amount after commission must be greater than zero');
       return;
     }
     if (paymentMethod === 'upi' && !transactionReference.trim()) {
@@ -118,12 +134,40 @@ export default function RecordReceiptScreen() {
         ) : null}
 
         <Input
-          label="Receipt Amount (INR) *"
+          label="Gross Receipt Amount (INR) *"
           placeholder="e.g. 50000"
           value={amountRupees}
           onChangeText={setAmountRupees}
           keyboardType="numeric"
         />
+
+        <Input
+          label="Company Commission (%)"
+          placeholder="e.g. 5"
+          value={commissionPercentStr}
+          onChangeText={setCommissionPercentStr}
+          keyboardType="numeric"
+        />
+
+        {grossPaise > 0 && (
+          <Card style={styles.commissionPreviewCard}>
+            <View style={styles.previewRow}>
+              <Text style={styles.previewLabel}>Gross Amount</Text>
+              <Text style={styles.previewVal}>{formatINR(grossPaise)}</Text>
+            </View>
+            <View style={styles.previewRow}>
+              <Text style={styles.previewLabel}>Company Commission ({commissionPct}%)</Text>
+              <Text style={[styles.previewVal, { color: THEME.colors.warning }]}>
+                - {formatINR(commissionPaise)}
+              </Text>
+            </View>
+            <View style={styles.previewDivider} />
+            <View style={styles.previewRow}>
+              <Text style={styles.previewNetLabel}>Net Amount Received</Text>
+              <Text style={styles.previewNetVal}>{formatINR(netPaise)}</Text>
+            </View>
+          </Card>
+        )}
 
         <Text style={styles.fieldLabel}>Payment Method</Text>
         <View style={styles.typeRow}>
@@ -209,7 +253,25 @@ export default function RecordReceiptScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.mainBackground },
-  scrollContent: { padding: 20, paddingBottom: 40 },
+  scrollContent: { padding: 20, paddingBottom: 140 },
+  commissionPreviewCard: {
+    padding: 14,
+    marginBottom: 14,
+    backgroundColor: THEME.colors.lightBlue,
+    borderWidth: 1,
+    borderColor: '#D8E5FB',
+  },
+  previewRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginVertical: 3,
+  },
+  previewLabel: { fontSize: 12.5, color: THEME.colors.secondaryText, fontWeight: '500' },
+  previewVal: { fontSize: 13, color: THEME.colors.primaryText, fontWeight: '700' },
+  previewDivider: { height: 1, backgroundColor: '#D8E5FB', marginVertical: 6 },
+  previewNetLabel: { fontSize: 13.5, color: THEME.colors.primaryNavy, fontWeight: '700' },
+  previewNetVal: { fontSize: 15, color: THEME.colors.success, fontWeight: '800' },
   errorBox: {
     backgroundColor: THEME.colors.errorBg,
     borderRadius: THEME.radius.sm,

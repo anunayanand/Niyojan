@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,21 +7,18 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  Image,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ShieldCheck, Mail, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react-native';
-import Svg, { Rect, Path, Circle } from 'react-native-svg';
 import { THEME } from '../../src/constants/theme';
 import { Button } from '../../components/Button';
 import { Input } from '../../components/Input';
 import { PinService } from '../../src/services/pinService';
+import { apiRequest } from '../../src/services/api';
 import { useSecurityStore } from '../../src/store/securityStore';
 import { useAuthStore } from '../../src/store/authStore';
-
-const AUTHORIZED_ADMIN_EMAIL = (
-  process.env.EXPO_PUBLIC_AUTHORIZED_ADMIN_EMAIL || 'anunay3882@gmail.com'
-).toLowerCase().trim();
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -29,11 +26,29 @@ export default function LoginScreen() {
   const { setSecurityState } = useSecurityStore();
   const { login } = useAuthStore();
 
-  const [email, setEmail] = useState(AUTHORIZED_ADMIN_EMAIL);
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [needsSetup, setNeedsSetup] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    apiRequest<{ success: boolean; data: { needsSetup: boolean } }>('/auth/setup-status', {
+      requiresAuth: false,
+    })
+      .then((res) => {
+        if (mounted && res.success && res.data?.needsSetup) {
+          setNeedsSetup(true);
+          router.replace('/(auth)/setup' as any);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const handleSignIn = async () => {
     setErrorMessage('');
@@ -45,13 +60,6 @@ export default function LoginScreen() {
     }
     if (!password) {
       setErrorMessage('Please enter your password.');
-      return;
-    }
-
-    if (AUTHORIZED_ADMIN_EMAIL && cleanEmail !== AUTHORIZED_ADMIN_EMAIL) {
-      setErrorMessage(
-        `Access Restricted: Only the authorized administrator (${AUTHORIZED_ADMIN_EMAIL}) can access this Niyojan instance.`
-      );
       return;
     }
 
@@ -93,17 +101,14 @@ export default function LoginScreen() {
         ]}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Header with Minimal Niyojan Logo */}
+        {/* Header with Niyojan Logo */}
         <View style={styles.headerArea}>
           <View style={styles.logoShadowWrap}>
-            <Svg width={64} height={64} viewBox="0 0 40 40" fill="none">
-              <Rect width="40" height="40" rx="10" fill="#173B70" />
-              <Path
-                d="M12 29V11L21 23.5V11H27V29L18 16.5V29H12Z"
-                fill="#FFFFFF"
-              />
-              <Circle cx="27" cy="12" r="3.2" fill="#2563EB" />
-            </Svg>
+            <Image
+              source={require('../../assets/images/logo.png')}
+              style={{ width: 76, height: 76, borderRadius: 18 }}
+              resizeMode="contain"
+            />
           </View>
 
           <Text style={styles.brandTitle}>NIYOJAN</Text>
@@ -136,7 +141,7 @@ export default function LoginScreen() {
             label="Administrator Email"
             value={email}
             onChangeText={setEmail}
-            placeholder={AUTHORIZED_ADMIN_EMAIL || 'anunay3882@gmail.com'}
+            placeholder="Enter your email"
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
@@ -189,6 +194,17 @@ export default function LoginScreen() {
 
         {/* Security Footer Note */}
         <View style={styles.footerInfo}>
+          {needsSetup && (
+            <TouchableOpacity
+              onPress={() => router.replace('/(auth)/setup' as any)}
+              style={{ marginBottom: 12 }}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.forgotPasswordText}>
+                First-time setup? Create Administrator Account
+              </Text>
+            </TouchableOpacity>
+          )}
           <Text style={styles.footerNote}>
             Once authenticated, your 4-digit PIN will quickly unlock Niyojan without re-entering your password.
           </Text>

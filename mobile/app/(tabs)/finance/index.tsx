@@ -82,6 +82,7 @@ export default function FinanceScreen() {
   const fin = finData?.data || {
     revenueEarnedPaise: 0,
     companyReceiptsPaise: 0,
+    companyCommissionPaise: 0,
     companyReceivablesPaise: 0,
     workerWagesAccruedPaise: 0,
     workerPaymentsPaise: 0,
@@ -184,7 +185,7 @@ export default function FinanceScreen() {
     { id: 'expenses', label: 'Expenses' },
   ];
 
-  const bottomPadding = Math.max(insets.bottom, 12) + 96;
+  const bottomPadding = Math.max(insets.bottom, 14) + 132;
 
   return (
     <View style={styles.container}>
@@ -199,7 +200,7 @@ export default function FinanceScreen() {
             activeOpacity={0.8}
           >
             <Plus size={15} color={THEME.colors.white} strokeWidth={2.5} />
-            <Text style={styles.headerBtnText}>+ Payment In</Text>
+            <Text style={styles.headerBtnText}>Payment In</Text>
           </TouchableOpacity>
         }
       />
@@ -330,6 +331,9 @@ export default function FinanceScreen() {
                 Company Payments In ({formatINR(fin.companyReceiptsPaise)}) − Paid to Workers (
                 {formatINR(fin.workerPaymentsPaise + fin.advancesPaidPaise)}) − Expenses (
                 {formatINR(fin.businessExpensesPaise)})
+                {(fin.companyCommissionPaise || 0) > 0
+                  ? ` • Commission Deducted: ${formatINR(fin.companyCommissionPaise)}`
+                  : ''}
               </Text>
             </Card>
 
@@ -466,19 +470,29 @@ export default function FinanceScreen() {
             </View>
 
             {receipts.length > 0 ? (
-              receipts.map((r) => (
-                <TransactionCard
-                  key={r._id}
-                  type="company_receipt"
-                  title={r.notes || 'Company Payment Received'}
-                  subtitle={r.referenceNumber ? `Ref: ${r.referenceNumber} • Tap for PDF Receipt` : 'Tap to Download Receipt'}
-                  date={r.paymentDate}
-                  amountPaise={r.amountPaise}
-                  paymentMethod={r.paymentMethod}
-                  status="Received"
-                  onPress={() => handleExportReceiptPdf(r)}
-                />
-              ))
+              receipts.map((r) => {
+                const commText =
+                  (r.commissionAmountPaise || 0) > 0
+                    ? `Commission ${r.commissionPercent || 0}% (-${formatINR(r.commissionAmountPaise)})`
+                    : '';
+                const refText = r.transactionReference || r.referenceNumber
+                  ? `Ref: ${r.transactionReference || r.referenceNumber}`
+                  : 'Tap for PDF Receipt';
+                const subtitle = commText ? `${commText} • ${refText}` : refText;
+                return (
+                  <TransactionCard
+                    key={r._id}
+                    type="company_receipt"
+                    title={r.notes || 'Company Payment Received'}
+                    subtitle={subtitle}
+                    date={r.paymentDate}
+                    amountPaise={r.amountPaise}
+                    paymentMethod={r.paymentMethod}
+                    status="Received"
+                    onPress={() => handleExportReceiptPdf(r)}
+                  />
+                );
+              })
             ) : (
               <EmptyState
                 title="No Company Payments Recorded"

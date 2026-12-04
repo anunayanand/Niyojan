@@ -1,11 +1,10 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { FloatingBottomNavigation } from '../../components/FloatingBottomNavigation';
 
 export default function TabLayout() {
   return (
     <Tabs
-      tabBar={(props) => <FloatingBottomNavigation {...props} />}
+      tabBar={() => null}
       screenOptions={{
         headerShown: false,
       }}

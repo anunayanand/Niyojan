@@ -34,6 +34,16 @@ export const resetPasswordSchema = z.object({
   newPassword: passwordSchema,
 });
 
+export const updateProfileSchema = z.object({
+  name: z.string().min(1, 'Name is required').max(80, 'Name is too long').trim(),
+});
+
+export const setupAdminSchema = z.object({
+  name: z.string().min(1, 'Name is required').max(80, 'Name is too long').trim(),
+  email: z.string().email('Invalid email address').toLowerCase().trim(),
+  password: passwordSchema,
+});
+
 export const createDesignationSchema = z.object({
   name: z.string().min(1, 'Designation name is required').trim(),
   defaultCompanyDailyRatePaise: z.number().int().min(0, 'Company rate cannot be negative'),
@@ -143,7 +153,9 @@ export const generateBillingSchema = z.object({
 
 export const createCompanyPaymentSchema = z
   .object({
-    amountPaise: z.number().int().positive('Amount must be positive'),
+    amountPaise: z.number().int().positive('Amount must be positive').optional(),
+    grossAmountPaise: z.number().int().positive('Gross amount must be positive').optional(),
+    commissionPercent: z.number().min(0, 'Commission cannot be negative').max(100, 'Commission cannot exceed 100%').optional().default(0),
     paymentDate: z.string().optional(),
     paymentMethod: z.enum([
       PAYMENT_METHODS.CASH,

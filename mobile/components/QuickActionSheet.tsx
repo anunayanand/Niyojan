@@ -14,6 +14,7 @@ import {
   ArrowUpRight,
   ArrowDownLeft,
   Receipt,
+  StickyNote,
   X,
   ChevronRight,
 } from 'lucide-react-native';
@@ -67,6 +68,13 @@ export const QuickActionSheet: React.FC<QuickActionSheetProps> = ({
       icon: <Receipt size={20} color={THEME.colors.warning} />,
       iconBg: THEME.colors.warningBg,
       route: '/finance/add-expense',
+    },
+    {
+      title: 'Notes & Reminders',
+      subtitle: 'Add quick notes, tasks, or reminders',
+      icon: <StickyNote size={20} color={THEME.colors.primaryBlue} />,
+      iconBg: THEME.colors.lightBlue,
+      route: '/notes',
     },
   ];
 

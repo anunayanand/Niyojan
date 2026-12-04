@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ArrowLeft, Bell } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,6 +16,7 @@ interface AppHeaderProps {
   onNotificationPress?: () => void;
   notificationCount?: number;
   avatarText?: string;
+  avatarUri?: string | null;
   onAvatarPress?: () => void;
 }
 
@@ -30,6 +31,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onNotificationPress,
   notificationCount = 0,
   avatarText,
+  avatarUri,
   onAvatarPress,
 }) => {
   const router = useRouter();
@@ -104,13 +106,17 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </TouchableOpacity>
         )}
 
-        {avatarText && (
+        {(avatarText || avatarUri) && (
           <TouchableOpacity
             style={styles.avatarButton}
             activeOpacity={0.8}
             onPress={onAvatarPress || (() => router.push('/(tabs)/reports'))}
           >
-            <Text style={styles.avatarText}>{avatarText}</Text>
+            {avatarUri ? (
+              <Image source={{ uri: avatarUri }} style={styles.avatarImage} />
+            ) : (
+              <Text style={styles.avatarText}>{avatarText}</Text>
+            )}
           </TouchableOpacity>
         )}
       </View>
@@ -207,6 +213,12 @@ const styles = StyleSheet.create({
     borderColor: THEME.colors.secondaryBlue,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 20,
   },
   avatarText: {
     fontSize: 14,

@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Dimensions,
   AccessibilityInfo,
+  Image,
 } from 'react-native';
 import Animated, {
   useSharedValue,
@@ -107,17 +108,14 @@ export const OpeningAnimationScreen: React.FC<OpeningAnimationScreenProps> = ({
       {/* Subtle blue ambient light circle */}
       <Animated.View style={[styles.ambientGlow, glowAnimatedStyle]} />
 
-      {/* Centered Minimal App Icon */}
+      {/* Centered App Logo */}
       <Animated.View style={[styles.logoWrapper, logoAnimatedStyle]}>
         <View style={styles.iconShadowContainer}>
-          <Svg width={88} height={88} viewBox="0 0 40 40" fill="none">
-            <Rect width="40" height="40" rx="10" fill="#173B70" />
-            <Path
-              d="M12 29V11L21 23.5V11H27V29L18 16.5V29H12Z"
-              fill="#FFFFFF"
-            />
-            <Circle cx="27" cy="12" r="3.2" fill="#2563EB" />
-          </Svg>
+          <Image
+            source={require('../assets/images/logo.png')}
+            style={{ width: 96, height: 96, borderRadius: 22 }}
+            resizeMode="contain"
+          />
         </View>
       </Animated.View>
 

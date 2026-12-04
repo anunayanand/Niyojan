@@ -130,7 +130,7 @@ export default function MarkAttendanceScreen() {
     }
   };
 
-  const bottomPadding = Math.max(insets.bottom, 16) + 30;
+  const bottomPadding = Math.max(insets.bottom, 14) + 132;
 
   return (
     <View style={styles.container}>
@@ -166,7 +166,9 @@ export default function MarkAttendanceScreen() {
             onPress={() => bulkMarkAllMutation.mutate()}
           >
             <CheckCheck size={14} color={THEME.colors.success} style={{ marginRight: 4 }} />
-            <Text style={styles.bulkAllBtnText}>Mark All Present</Text>
+            <Text style={styles.bulkAllBtnText}>
+              {bulkMarkAllMutation.isPending ? 'Marking All...' : 'Mark All Present'}
+            </Text>
           </TouchableOpacity>
         </View>
       </View>

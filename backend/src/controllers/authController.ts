@@ -4,7 +4,9 @@ import {
   Admin,
   AdminSession,
   PasswordResetToken,
+  ExpenseCategory,
 } from '../models';
+import { DEFAULT_EXPENSE_CATEGORIES } from '../constants';
 import {
   comparePassword,
   hashPassword,
@@ -18,6 +20,126 @@ import { config } from '../config';
 import { AuditService } from '../services/auditService';
 
 export class AuthController {
+  static async getSetupStatus(req: Request, res: Response): Promise<void> {
+    try {
+      if (mongoose.connection.readyState !== 1) {
+        res.status(200).json({
+          success: true,
+          data: { needsSetup: false, dbConnected: false },
+        });
+        return;
+      }
+      const adminCount = await Admin.countDocuments();
+      res.status(200).json({
+        success: true,
+        data: { needsSetup: adminCount === 0, dbConnected: true },
+      });
+    } catch {
+      res.status(500).json({
+        success: false,
+        error: { code: 'SETUP_STATUS_ERROR', message: 'Failed to check setup status' },
+      });
+    }
+  }
+
+  static async setup(req: Request, res: Response): Promise<void> {
+    try {
+      if (mongoose.connection.readyState !== 1) {
+        res.status(503).json({
+          success: false,
+          error: {
+            code: 'DATABASE_DISCONNECTED',
+            message: 'MongoDB is not connected. Please ensure database is running.',
+          },
+        });
+        return;
+      }
+
+      const existingCount = await Admin.countDocuments();
+      if (existingCount > 0) {
+        res.status(403).json({
+          success: false,
+          error: {
+            code: 'SETUP_ALREADY_COMPLETED',
+            message: 'Administrator account already exists. Please sign in.',
+          },
+        });
+        return;
+      }
+
+      const { name, email, password } = req.body as {
+        name: string;
+        email: string;
+        password: string;
+      };
+
+      const passwordHash = await hashPassword(password);
+      const admin = await Admin.create({
+        name: name.trim(),
+        email: email.toLowerCase().trim(),
+        passwordHash,
+        role: 'admin',
+        isActive: true,
+        lastLoginAt: new Date(),
+      });
+
+      for (const catName of DEFAULT_EXPENSE_CATEGORIES) {
+        await ExpenseCategory.findOneAndUpdate(
+          { name: catName },
+          { name: catName, isDefault: true },
+          { upsert: true, new: true }
+        );
+      }
+
+      const accessToken = generateAccessToken({
+        adminId: admin._id.toString(),
+        email: admin.email,
+        role: admin.role,
+      });
+
+      const refreshToken = generateRefreshToken();
+      const refreshTokenHash = generateTokenHash(refreshToken);
+      const expiresAt = new Date(Date.now() + config.jwt.refreshExpiresDays * 24 * 60 * 60 * 1000);
+
+      await AdminSession.create({
+        adminId: admin._id.toString(),
+        refreshTokenHash,
+        expiresAt,
+        deviceInfo: req.headers['user-agent'] || 'Mobile App Initial Setup',
+        lastUsedAt: new Date(),
+      });
+
+      await AuditService.log({
+        adminId: admin._id.toString(),
+        action: 'ADMIN_INITIALIZED',
+        entity: 'Admin',
+        entityId: admin._id.toString(),
+        details: { email: admin.email, name: admin.name, source: 'IN_APP_SETUP' },
+        ipAddress: req.ip,
+      });
+
+      res.status(201).json({
+        success: true,
+        data: {
+          accessToken,
+          refreshToken,
+          admin: {
+            id: admin._id.toString(),
+            name: admin.name,
+            email: admin.email,
+            role: admin.role,
+          },
+        },
+      });
+    } catch (err) {
+      console.error('[Setup Error]', err);
+      res.status(500).json({
+        success: false,
+        error: { code: 'SETUP_FAILED', message: 'Failed to create administrator account' },
+      });
+    }
+  }
+
   static async login(req: Request, res: Response): Promise<void> {
     try {
       // Check if MongoDB connection is active
@@ -207,12 +329,12 @@ export class AuthController {
       const admin = await Admin.findOne({ role: 'admin' }).select('name email');
       res.status(200).json({
         success: true,
-        data: admin ? { name: admin.name, email: admin.email } : { name: 'Administrator', email: 'admin@niyojan.com' },
+        data: admin ? { name: admin.name, email: admin.email } : null,
       });
     } catch {
       res.status(200).json({
         success: true,
-        data: { name: 'Administrator', email: 'admin@niyojan.com' },
+        data: null,
       });
     }
   }
@@ -440,6 +562,52 @@ export class AuthController {
       res.status(500).json({
         success: false,
         error: { code: 'ME_ERROR', message: 'Failed to retrieve profile' },
+      });
+    }
+  }
+
+  static async updateProfile(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const { name } = req.body;
+      const adminId = req.admin?.id;
+      const admin = await Admin.findById(adminId);
+      if (!admin) {
+        res.status(404).json({
+          success: false,
+          error: { code: 'ADMIN_NOT_FOUND', message: 'Administrator not found' },
+        });
+        return;
+      }
+
+      admin.name = name.trim();
+      await admin.save();
+
+      await AuditService.log({
+        adminId: admin._id.toString(),
+        action: 'ADMIN_PROFILE_UPDATED',
+        entity: 'Admin',
+        entityId: admin._id.toString(),
+        details: { name: admin.name },
+        ipAddress: req.ip,
+      });
+
+      res.status(200).json({
+        success: true,
+        data: {
+          id: admin._id.toString(),
+          name: admin.name,
+          email: admin.email,
+          role: admin.role,
+          isActive: admin.isActive,
+          lastLoginAt: admin.lastLoginAt,
+          createdAt: admin.createdAt,
+        },
+      });
+    } catch (err) {
+      console.error('[UpdateProfile Error]', err);
+      res.status(500).json({
+        success: false,
+        error: { code: 'PROFILE_UPDATE_ERROR', message: 'Failed to update profile' },
       });
     }
   }

@@ -13,3 +13,4 @@ export * from './ExpenseCategory';
 export * from './AuditLog';
 export * from './Settings';
 export * from './ImportBatch';
+export * from './Note';

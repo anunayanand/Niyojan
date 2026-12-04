@@ -206,7 +206,7 @@ export default function AttendanceScreen() {
     }
   };
 
-  const bottomPadding = Math.max(insets.bottom, 12) + 96;
+  const bottomPadding = Math.max(insets.bottom, 14) + 132;
 
   return (
     <View style={styles.container}>

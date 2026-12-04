@@ -134,7 +134,7 @@ export default function WorkerStatementScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.mainBackground },
-  scrollContent: { padding: 16, paddingBottom: 40 },
+  scrollContent: { padding: 16, paddingBottom: 140 },
   card: { padding: 16, marginBottom: 12 },
   cardTitle: { fontSize: 16, fontWeight: '700', color: THEME.colors.primaryNavy, marginBottom: 10 },
   row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 },

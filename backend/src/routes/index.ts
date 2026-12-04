@@ -11,6 +11,7 @@ import expenseRoutes from './expenseRoutes';
 import reportRoutes from './reportRoutes';
 import exportRoutes from './exportRoutes';
 import importRoutes from './importRoutes';
+import noteRoutes from './noteRoutes';
 
 const router = Router();
 
@@ -26,5 +27,6 @@ router.use('/expenses', expenseRoutes);
 router.use('/reports', reportRoutes);
 router.use('/exports', exportRoutes);
 router.use('/imports', importRoutes);
+router.use('/notes', noteRoutes);
 
 export default router;

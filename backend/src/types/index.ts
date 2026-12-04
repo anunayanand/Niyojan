@@ -131,6 +131,9 @@ export interface IBillingPeriod {
 export interface ICompanyPayment {
   _id: string;
   amountPaise: number;
+  grossAmountPaise?: number;
+  commissionPercent?: number;
+  commissionAmountPaise?: number;
   paymentDate: Date;
   paymentMethod: PaymentMethod;
   transactionReference?: string;
@@ -216,6 +219,7 @@ export interface ICompanyFinancialSummary {
   totalRevenueEarnedPaise: number; // Finalized billable attendance + valid adjustments
   totalBilledPaise: number;
   totalReceiptsPaise: number;
+  totalCompanyCommissionPaise: number;
   allocatedReceiptsPaise: number;
   unallocatedReceiptsPaise: number;
   totalReceivablesPaise: number; // Finalized billing - allocated receipts
@@ -224,6 +228,7 @@ export interface ICompanyFinancialSummary {
 export interface IFinancialDashboardSummary {
   revenueEarnedPaise: number;
   companyReceiptsPaise: number;
+  companyCommissionPaise: number;
   companyReceivablesPaise: number;
   workerWagesAccruedPaise: number;
   workerPaymentsPaise: number;

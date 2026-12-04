@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Modal } from 'react-native';
 import { THEME } from '../src/constants/theme';
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, X } from 'lucide-react-native';
 
 interface DateSelectorProps {
   selectedDate: Date;
@@ -15,6 +15,14 @@ export const DateSelector: React.FC<DateSelectorProps> = ({
   showMonthNavigation = true,
 }) => {
   const [baseDate, setBaseDate] = useState(new Date(selectedDate));
+  const [showCalendarModal, setShowCalendarModal] = useState(false);
+  const [calendarMonth, setCalendarMonth] = useState(
+    new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1)
+  );
+
+  useEffect(() => {
+    setBaseDate(new Date(selectedDate));
+  }, [selectedDate]);
 
   // Generate 7 days centered or starting around selected/base date
   const getDays = () => {
@@ -61,30 +69,76 @@ export const DateSelector: React.FC<DateSelectorProps> = ({
   const handleJumpToday = () => {
     const today = new Date();
     setBaseDate(today);
+    setCalendarMonth(new Date(today.getFullYear(), today.getMonth(), 1));
     onSelectDate(today);
   };
 
+  const openCalendar = () => {
+    setCalendarMonth(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1));
+    setShowCalendarModal(true);
+  };
+
+  const getMonthGrid = () => {
+    const year = calendarMonth.getFullYear();
+    const month = calendarMonth.getMonth();
+    const firstDayOfWeek = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+    const cells: Array<Date | null> = [];
+    for (let i = 0; i < firstDayOfWeek; i++) {
+      cells.push(null);
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      cells.push(new Date(year, month, d));
+    }
+    while (cells.length % 7 !== 0) {
+      cells.push(null);
+    }
+    return cells;
+  };
+
+  const handlePickCalendarDate = (date: Date) => {
+    setBaseDate(date);
+    onSelectDate(date);
+    setShowCalendarModal(false);
+  };
+
   const monthName = baseDate.toLocaleString('default', { month: 'short', year: 'numeric' });
+  const modalMonthTitle = calendarMonth.toLocaleString('default', { month: 'long', year: 'numeric' });
+  const calendarCells = getMonthGrid();
 
   return (
     <View style={styles.container}>
       {showMonthNavigation && (
         <View style={styles.headerRow}>
-          <TouchableOpacity
-            style={styles.todayButton}
-            onPress={handleJumpToday}
-            activeOpacity={0.7}
-          >
-            <CalendarIcon size={12} color={THEME.colors.primaryBlue} style={{ marginRight: 4 }} />
-            <Text style={styles.todayButtonText}>Today</Text>
-          </TouchableOpacity>
+          <View style={styles.leftActions}>
+            <TouchableOpacity
+              style={styles.todayButton}
+              onPress={handleJumpToday}
+              activeOpacity={0.7}
+            >
+              <CalendarIcon size={12} color={THEME.colors.primaryBlue} style={{ marginRight: 4 }} />
+              <Text style={styles.todayButtonText}>Today</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.pickDateButton}
+              onPress={openCalendar}
+              activeOpacity={0.7}
+            >
+              <CalendarIcon size={12} color={THEME.colors.primaryNavy} style={{ marginRight: 4 }} />
+              <Text style={styles.pickDateText}>Pick Date</Text>
+            </TouchableOpacity>
+          </View>
 
           <View style={styles.navGroup}>
             <TouchableOpacity onPress={handlePrevWeek} style={styles.arrowButton}>
               <ChevronLeft size={16} color={THEME.colors.primaryNavy} />
             </TouchableOpacity>
 
-            <Text style={styles.monthTitle}>{monthName}</Text>
+            <TouchableOpacity onPress={openCalendar} activeOpacity={0.7}>
+              <Text style={styles.monthTitle}>{monthName}</Text>
+            </TouchableOpacity>
 
             <TouchableOpacity onPress={handleNextWeek} style={styles.arrowButton}>
               <ChevronRight size={16} color={THEME.colors.primaryNavy} />
@@ -122,6 +176,99 @@ export const DateSelector: React.FC<DateSelectorProps> = ({
           );
         })}
       </View>
+
+      {/* Full Month Calendar Picker Modal */}
+      <Modal
+        visible={showCalendarModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowCalendarModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Select Date</Text>
+              <TouchableOpacity
+                onPress={() => setShowCalendarModal(false)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <X size={20} color={THEME.colors.secondaryText} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.modalMonthNav}>
+              <TouchableOpacity
+                style={styles.modalNavBtn}
+                onPress={() =>
+                  setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1))
+                }
+              >
+                <ChevronLeft size={18} color={THEME.colors.primaryNavy} />
+              </TouchableOpacity>
+
+              <Text style={styles.modalMonthLabel}>{modalMonthTitle}</Text>
+
+              <TouchableOpacity
+                style={styles.modalNavBtn}
+                onPress={() =>
+                  setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1))
+                }
+              >
+                <ChevronRight size={18} color={THEME.colors.primaryNavy} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.weekHeaderRow}>
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+                <Text key={d} style={styles.weekHeaderText}>
+                  {d}
+                </Text>
+              ))}
+            </View>
+
+            <View style={styles.calendarGrid}>
+              {calendarCells.map((cellDate, i) => {
+                if (!cellDate) {
+                  return <View key={i} style={styles.calendarCell} />;
+                }
+                const selected = isSameDay(cellDate, selectedDate);
+                const today = isToday(cellDate);
+                return (
+                  <TouchableOpacity
+                    key={i}
+                    style={[
+                      styles.calendarCell,
+                      selected && styles.calendarCellSelected,
+                      !selected && today && styles.calendarCellToday,
+                    ]}
+                    onPress={() => handlePickCalendarDate(cellDate)}
+                    activeOpacity={0.7}
+                  >
+                    <Text
+                      style={[
+                        styles.calendarCellText,
+                        selected && styles.calendarCellTextSelected,
+                        !selected && today && { color: THEME.colors.primaryBlue, fontWeight: '800' },
+                      ]}
+                    >
+                      {cellDate.getDate()}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <TouchableOpacity
+              style={styles.modalTodayBtn}
+              onPress={() => {
+                handlePickCalendarDate(new Date());
+              }}
+            >
+              <Text style={styles.modalTodayBtnText}>Jump to Today</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -137,6 +284,11 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     paddingHorizontal: 2,
   },
+  leftActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   todayButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -149,6 +301,21 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: THEME.colors.primaryBlue,
+  },
+  pickDateButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: THEME.colors.white,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+  },
+  pickDateText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: THEME.colors.primaryNavy,
   },
   navGroup: {
     flexDirection: 'row',
@@ -220,5 +387,102 @@ const styles = StyleSheet.create({
     height: 4,
     borderRadius: 2,
     backgroundColor: THEME.colors.primaryBlue,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(23, 32, 51, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: THEME.colors.white,
+    borderRadius: 20,
+    padding: 18,
+    ...THEME.shadows.floating,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: THEME.colors.primaryNavy,
+  },
+  modalMonthNav: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  modalNavBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: THEME.colors.lightBlue,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalMonthLabel: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: THEME.colors.primaryNavy,
+  },
+  weekHeaderRow: {
+    flexDirection: 'row',
+    marginBottom: 6,
+  },
+  weekHeaderText: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 11,
+    fontWeight: '700',
+    color: THEME.colors.secondaryText,
+  },
+  calendarGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  calendarCell: {
+    width: '14.285%',
+    aspectRatio: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 10,
+    marginVertical: 1,
+  },
+  calendarCellSelected: {
+    backgroundColor: THEME.colors.primaryBlue,
+  },
+  calendarCellToday: {
+    borderWidth: 1.5,
+    borderColor: THEME.colors.secondaryBlue,
+    backgroundColor: THEME.colors.lightBlue,
+  },
+  calendarCellText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: THEME.colors.primaryText,
+  },
+  calendarCellTextSelected: {
+    color: THEME.colors.white,
+    fontWeight: '800',
+  },
+  modalTodayBtn: {
+    marginTop: 12,
+    backgroundColor: THEME.colors.lightBlue,
+    paddingVertical: 10,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  modalTodayBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: THEME.colors.primaryBlue,
   },
 });

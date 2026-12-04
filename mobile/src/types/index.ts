@@ -89,6 +89,9 @@ export interface IBillingPeriod {
 export interface ICompanyPayment {
   _id: string;
   amountPaise: number;
+  grossAmountPaise?: number;
+  commissionPercent?: number;
+  commissionAmountPaise?: number;
   paymentDate: string;
   paymentMethod: 'cash' | 'upi' | 'bank_transfer';
   transactionReference?: string;

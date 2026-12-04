@@ -90,7 +90,7 @@ export default function ExpensesScreen() {
     }
   };
 
-  const bottomPadding = Math.max(insets.bottom, 16) + 30;
+  const bottomPadding = Math.max(insets.bottom, 14) + 132;
 
   return (
     <View style={styles.container}>

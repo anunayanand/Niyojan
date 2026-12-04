@@ -195,6 +195,9 @@ export class ExportController {
       const rcptSheet = workbook.addWorksheet('Company Receipts');
       rcptSheet.columns = [
         { header: 'Payment Date', key: 'date', width: 15 },
+        { header: 'Gross Amount (INR)', key: 'grossAmount', width: 20 },
+        { header: 'Commission (%)', key: 'commissionPct', width: 16 },
+        { header: 'Commission Amount (INR)', key: 'commissionAmt', width: 22 },
         { header: 'Amount (INR)', key: 'amount', width: 18 },
         { header: 'Method', key: 'method', width: 15 },
         { header: 'Reference', key: 'reference', width: 25 },
@@ -204,6 +207,9 @@ export class ExportController {
       for (const p of payments) {
         rcptSheet.addRow({
           date: p.paymentDate ? p.paymentDate.toISOString().split('T')[0] : '',
+          grossAmount: ((p.grossAmountPaise ?? p.amountPaise) / 100).toFixed(2),
+          commissionPct: (p.commissionPercent ?? 0).toString(),
+          commissionAmt: ((p.commissionAmountPaise ?? 0) / 100).toFixed(2),
           amount: (p.amountPaise / 100).toFixed(2),
           method: p.paymentMethod,
           reference: p.transactionReference || '',

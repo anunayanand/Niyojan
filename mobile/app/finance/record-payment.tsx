@@ -229,7 +229,7 @@ export default function RecordPaymentScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.mainBackground },
-  scrollContent: { padding: 20, paddingBottom: 40 },
+  scrollContent: { padding: 20, paddingBottom: 140 },
   errorBox: {
     backgroundColor: THEME.colors.errorBg,
     borderRadius: THEME.radius.sm,

@@ -9,8 +9,10 @@ import {
   Modal,
   Switch,
   Platform,
+  Image,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
 import {
   User,
   KeyRound,
@@ -24,6 +26,9 @@ import {
   Fingerprint,
   Clock,
   CheckCircle2,
+  Camera,
+  Pencil,
+  Trash2,
 } from 'lucide-react-native';
 import { useAuthStore } from '../../src/store/authStore';
 import { THEME } from '../../src/constants/theme';
@@ -46,7 +51,7 @@ const TIMEOUT_OPTIONS = [
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { admin, logout } = useAuthStore();
+  const { admin, avatarUri, logout, updateName, updateAvatar, removeAvatar } = useAuthStore();
   const {
     isBiometricAvailable,
     isBiometricEnabled,
@@ -57,6 +62,15 @@ export default function SettingsScreen() {
   } = useSecurityStore();
 
   const [syncing, setSyncing] = useState(false);
+
+  // Edit Profile modal state
+  const [showEditProfileModal, setShowEditProfileModal] = useState(false);
+  const [editNameInput, setEditNameInput] = useState(admin?.name || '');
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  // Logout confirmation modal state
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   // Change PIN modal state
   const [showPinModal, setShowPinModal] = useState(false);
@@ -174,23 +188,69 @@ export default function SettingsScreen() {
     }
   };
 
+  const handlePickAvatar = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Permission Required', 'Please allow photo library access to choose a profile picture.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+      if (!result.canceled && result.assets?.[0]?.uri) {
+        setSavingProfile(true);
+        await updateAvatar(result.assets[0].uri);
+      }
+    } catch (err: any) {
+      Alert.alert('Photo Error', err.message || 'Could not update profile picture');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    setSavingProfile(true);
+    try {
+      await removeAvatar();
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleSaveName = async () => {
+    if (!editNameInput.trim()) {
+      Alert.alert('Invalid Name', 'Please enter your name.');
+      return;
+    }
+    setSavingProfile(true);
+    try {
+      await updateName(editNameInput.trim());
+      setShowEditProfileModal(false);
+    } catch (err: any) {
+      Alert.alert('Update Failed', err.message || 'Could not update name');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
   const handleLogout = () => {
-    Alert.alert(
-      'Sign Out of Niyojan',
-      'Signing out will clear local lock credentials and require your administrator password to sign in again.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Sign Out',
-          style: 'destructive',
-          onPress: async () => {
-            await resetSecurityOnLogout();
-            await logout();
-            router.replace('/(auth)/login');
-          },
-        },
-      ]
-    );
+    setShowLogoutModal(true);
+  };
+
+  const confirmLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await resetSecurityOnLogout();
+      await logout();
+      setShowLogoutModal(false);
+      router.replace('/(auth)/login');
+    } finally {
+      setLoggingOut(false);
+    }
   };
 
   const activeModalPin =
@@ -200,26 +260,58 @@ export default function SettingsScreen() {
       ? newPin
       : confirmPin;
 
-  const adminEmail =
-    admin?.email ||
-    process.env.EXPO_PUBLIC_AUTHORIZED_ADMIN_EMAIL ||
-    'anunay3882@gmail.com';
+  const adminEmail = admin?.email || '';
 
   return (
     <View style={styles.container}>
       <Header title="Settings & Admin" subtitle="Security & System Management" showBack />
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: 140 }]}>
         {/* Administrator Profile Card */}
         <Card style={styles.card}>
           <View style={styles.profileHeader}>
-            <View style={styles.avatar}>
-              <User size={28} color={THEME.colors.primaryNavy} />
-            </View>
+            <TouchableOpacity onPress={handlePickAvatar} activeOpacity={0.8} disabled={savingProfile}>
+              <View style={styles.avatar}>
+                {avatarUri ? (
+                  <Image source={{ uri: avatarUri }} style={{ width: '100%', height: '100%', borderRadius: 28 }} />
+                ) : (
+                  <User size={28} color={THEME.colors.primaryNavy} />
+                )}
+              </View>
+            </TouchableOpacity>
             <View style={{ flex: 1 }}>
-              <Text style={styles.name}>{admin?.name || 'Administrator'}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text style={styles.name}>{admin?.name || 'Administrator'}</Text>
+                <TouchableOpacity
+                  onPress={() => {
+                    setEditNameInput(admin?.name || '');
+                    setShowEditProfileModal(true);
+                  }}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Pencil size={14} color={THEME.colors.primaryBlue} />
+                </TouchableOpacity>
+              </View>
               <Text style={styles.email}>{adminEmail}</Text>
-              <Text style={styles.role}>Master Administrator</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                <TouchableOpacity
+                  onPress={handlePickAvatar}
+                  style={{ backgroundColor: THEME.colors.lightBlue, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: THEME.colors.primaryBlue }}>
+                    {avatarUri ? 'Change Photo' : 'Add Photo'}
+                  </Text>
+                </TouchableOpacity>
+                {avatarUri && (
+                  <TouchableOpacity
+                    onPress={handleRemoveAvatar}
+                    style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#FDF2F2', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}
+                  >
+                    <Trash2 size={11} color={THEME.colors.danger} style={{ marginRight: 3 }} />
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: THEME.colors.danger }}>Remove</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
             </View>
           </View>
         </Card>
@@ -369,29 +461,82 @@ export default function SettingsScreen() {
           </TouchableOpacity>
         </Card>
 
-        {/* System Info */}
-        <Text style={styles.sectionHeader}>System Information</Text>
-        <Card style={styles.card}>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Stack Version</Text>
-            <Text style={styles.infoVal}>Expo SDK 57 (RN 0.86)</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Authentication Core</Text>
-            <Text style={styles.infoVal}>Native Niyojan + SecureStore PIN</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Database Engine</Text>
-            <Text style={styles.infoVal}>MongoDB Atlas + Mongoose</Text>
-          </View>
-        </Card>
-
         {/* Sign Out Button */}
         <TouchableOpacity style={styles.logoutButton} onPress={handleLogout} activeOpacity={0.7}>
           <LogOut size={20} color={THEME.colors.danger} />
           <Text style={styles.logoutText}>Sign Out of Administrator Account</Text>
         </TouchableOpacity>
       </ScrollView>
+
+      {/* Edit Profile Name Modal */}
+      <Modal visible={showEditProfileModal} animationType="fade" transparent>
+        <View style={[styles.modalOverlay, { justifyContent: 'center', padding: 20 }]}>
+          <View style={[styles.modalContent, { borderRadius: 24, paddingBottom: 24, alignItems: 'stretch' }]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Edit Administrator Name</Text>
+              <TouchableOpacity onPress={() => setShowEditProfileModal(false)}>
+                <X size={20} color={THEME.colors.secondaryText} />
+              </TouchableOpacity>
+            </View>
+            <Input
+              label="Full Name"
+              placeholder="Enter administrator name"
+              value={editNameInput}
+              onChangeText={setEditNameInput}
+              style={{ marginTop: 8 }}
+            />
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
+              <Button
+                title="Cancel"
+                variant="outline"
+                onPress={() => setShowEditProfileModal(false)}
+                disabled={savingProfile}
+                style={{ flex: 1 }}
+              />
+              <Button
+                title="Save"
+                variant="primary"
+                onPress={handleSaveName}
+                loading={savingProfile}
+                style={{ flex: 1 }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Logout Confirmation Modal */}
+      <Modal visible={showLogoutModal} animationType="fade" transparent>
+        <View style={[styles.modalOverlay, { justifyContent: 'center', padding: 20 }]}>
+          <View style={[styles.modalContent, { borderRadius: 24, paddingBottom: 24, alignItems: 'stretch' }]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Confirm Sign Out</Text>
+              <TouchableOpacity onPress={() => setShowLogoutModal(false)} disabled={loggingOut}>
+                <X size={20} color={THEME.colors.secondaryText} />
+              </TouchableOpacity>
+            </View>
+            <Text style={[styles.modalSub, { textAlign: 'left', marginTop: 4 }]}>
+              Signing out will clear local lock credentials and require your administrator password to sign in again.
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+              <Button
+                title="Cancel"
+                variant="outline"
+                onPress={() => setShowLogoutModal(false)}
+                disabled={loggingOut}
+                style={{ flex: 1 }}
+              />
+              <Button
+                title="Sign Out"
+                variant="danger"
+                onPress={confirmLogout}
+                loading={loggingOut}
+                style={{ flex: 1 }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Change PIN Modal */}
       <Modal visible={showPinModal} animationType="slide" transparent>

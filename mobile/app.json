@@ -4,8 +4,14 @@
     "slug": "niyojan-workforce",
     "version": "1.0.0",
     "orientation": "portrait",
+    "icon": "./assets/images/logo.png",
     "userInterfaceStyle": "light",
     "scheme": "niyojan",
+    "splash": {
+      "image": "./assets/images/logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFFFFF"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.niyojan.workforce"

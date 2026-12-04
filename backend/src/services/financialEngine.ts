@@ -124,6 +124,10 @@ export class FinancialEngine {
       (sum, p) => sum + (p.amountPaise || 0),
       0
     );
+    const totalCompanyCommissionPaise = allCompanyPayments.reduce(
+      (sum, p) => sum + (p.commissionAmountPaise || 0),
+      0
+    );
 
     const allAllocations = await PaymentAllocation.find();
     const allocatedReceiptsPaise = allAllocations.reduce(
@@ -138,6 +142,7 @@ export class FinancialEngine {
       totalRevenueEarnedPaise,
       totalBilledPaise,
       totalReceiptsPaise,
+      totalCompanyCommissionPaise,
       allocatedReceiptsPaise,
       unallocatedReceiptsPaise,
       totalReceivablesPaise,
@@ -165,6 +170,7 @@ export class FinancialEngine {
     // 2. Company Receipts & Allocations
     const companyPayments = await CompanyPayment.find();
     const companyReceiptsPaise = companyPayments.reduce((sum, p) => sum + (p.amountPaise || 0), 0);
+    const companyCommissionPaise = companyPayments.reduce((sum, p) => sum + (p.commissionAmountPaise || 0), 0);
 
     const allocations = await PaymentAllocation.find();
     const allocatedReceiptsPaise = allocations.reduce((sum, a) => sum + (a.allocatedAmountPaise || 0), 0);
@@ -229,6 +235,7 @@ export class FinancialEngine {
     return {
       revenueEarnedPaise,
       companyReceiptsPaise,
+      companyCommissionPaise,
       companyReceivablesPaise,
       workerWagesAccruedPaise,
       workerPaymentsPaise: workerSalaryPaymentsPaise,

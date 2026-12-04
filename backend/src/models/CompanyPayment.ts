@@ -7,6 +7,9 @@ export interface CompanyPaymentDocument extends Omit<ICompanyPayment, '_id'>, Do
 const CompanyPaymentSchema = new Schema<CompanyPaymentDocument>(
   {
     amountPaise: { type: Number, required: true, min: 1 },
+    grossAmountPaise: { type: Number, min: 0 },
+    commissionPercent: { type: Number, default: 0, min: 0, max: 100 },
+    commissionAmountPaise: { type: Number, default: 0, min: 0 },
     paymentDate: { type: Date, required: true, default: Date.now, index: true },
     paymentMethod: {
       type: String,

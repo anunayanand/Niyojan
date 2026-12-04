@@ -1,6 +1,7 @@
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { Alert } from 'react-native';
+import * as FileSystem from 'expo-file-system/legacy';
+import { Alert, Platform } from 'react-native';
 
 export * from './pdfFormatters';
 
@@ -20,25 +21,49 @@ export async function exportOrSharePdf({
   shareTitle = 'Share Niyojan PDF',
 }: ExportPdfOptions): Promise<string | null> {
   try {
+    if (Platform.OS === 'web') {
+      await Print.printAsync({ html });
+      return null;
+    }
+
     // Generate PDF file
     const { uri } = await Print.printToFileAsync({
       html,
     });
 
+    const safeName = (fileName || `Niyojan_Report_${Date.now()}.pdf`).replace(/[^a-zA-Z0-9._-]/g, '_');
+    let shareUri = uri;
+
+    if (FileSystem.cacheDirectory) {
+      const targetUri = `${FileSystem.cacheDirectory}${safeName}`;
+      try {
+        await FileSystem.copyAsync({ from: uri, to: targetUri });
+        shareUri = targetUri;
+      } catch {
+        shareUri = uri;
+      }
+    }
+
     if (await Sharing.isAvailableAsync()) {
-      await Sharing.shareAsync(uri, {
-        UTI: '.pdf',
-        mimeType: 'application/pdf',
-        dialogTitle: shareTitle,
-      });
-      return uri;
+      try {
+        await Sharing.shareAsync(shareUri, {
+          UTI: 'com.adobe.pdf',
+          mimeType: 'application/pdf',
+          dialogTitle: shareTitle,
+        });
+        return shareUri;
+      } catch (shareErr) {
+        console.warn('[PDF] Sharing failed, falling back to Print dialog:', shareErr);
+        await Print.printAsync({ html });
+        return shareUri;
+      }
     } else {
-      // Fallback to print dialog
       await Print.printAsync({ html });
-      return null;
+      return shareUri;
     }
   } catch (err: any) {
-    Alert.alert('PDF Export Error', err.message || 'Could not export or share PDF document');
-    throw err;
+    console.error('[PDF Export Error]', err);
+    Alert.alert('PDF Export Error', err?.message || 'Could not export or share PDF document');
+    return null;
   }
 }

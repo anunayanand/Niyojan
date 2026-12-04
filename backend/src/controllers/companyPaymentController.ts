@@ -9,14 +9,18 @@ export class CompanyPaymentController {
   static async create(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const {
-        amountPaise,
+        amountPaise: rawAmountPaise,
+        grossAmountPaise: rawGrossAmountPaise,
+        commissionPercent = 0,
         paymentDate,
         paymentMethod,
         transactionReference,
         notes,
         allocations = [],
       } = req.body as {
-        amountPaise: number;
+        amountPaise?: number;
+        grossAmountPaise?: number;
+        commissionPercent?: number;
         paymentDate?: string;
         paymentMethod: any;
         transactionReference?: string;
@@ -25,14 +29,30 @@ export class CompanyPaymentController {
       };
       const adminId = req.admin?.id || 'admin';
 
-      // Validate allocations total does not exceed total payment amount
+      const grossAmountPaise = rawGrossAmountPaise ?? rawAmountPaise ?? 0;
+      const pct = Math.max(0, Math.min(100, Number(commissionPercent) || 0));
+      const commissionAmountPaise = Math.round((grossAmountPaise * pct) / 100);
+      const netAmountPaise = grossAmountPaise - commissionAmountPaise;
+
+      if (netAmountPaise <= 0) {
+        res.status(400).json({
+          success: false,
+          error: {
+            code: 'INVALID_NET_AMOUNT',
+            message: 'Net amount after company commission must be greater than zero',
+          },
+        });
+        return;
+      }
+
+      // Validate allocations total does not exceed net payment amount
       const allocatedTotal = allocations.reduce((sum, a) => sum + a.amountPaise, 0);
-      if (allocatedTotal > amountPaise) {
+      if (allocatedTotal > netAmountPaise) {
         res.status(400).json({
           success: false,
           error: {
             code: 'ALLOCATION_EXCEEDS_PAYMENT',
-            message: `Allocated amount (₹${allocatedTotal / 100}) cannot exceed payment amount (₹${amountPaise / 100})`,
+            message: `Allocated amount (₹${allocatedTotal / 100}) cannot exceed net received amount (₹${netAmountPaise / 100})`,
           },
         });
         return;
@@ -40,7 +60,10 @@ export class CompanyPaymentController {
 
       // Create company payment
       const payment = await CompanyPayment.create({
-        amountPaise,
+        amountPaise: netAmountPaise,
+        grossAmountPaise,
+        commissionPercent: pct,
+        commissionAmountPaise,
         paymentDate: paymentDate ? new Date(paymentDate) : new Date(),
         paymentMethod,
         transactionReference,
@@ -79,7 +102,7 @@ export class CompanyPaymentController {
         action: 'COMPANY_PAYMENT_RECORDED',
         entity: 'CompanyPayment',
         entityId: payment._id.toString(),
-        details: { amountPaise, paymentMethod, transactionReference, allocatedTotal },
+        details: { amountPaise: netAmountPaise, grossAmountPaise, commissionPercent: pct, commissionAmountPaise, paymentMethod, transactionReference, allocatedTotal },
       });
 
       res.status(201).json({

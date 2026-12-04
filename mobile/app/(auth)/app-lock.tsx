@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  Image,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,8 +15,7 @@ import Animated, {
   withTiming,
   withSpring,
 } from 'react-native-reanimated';
-import Svg, { Rect, Path, Circle } from 'react-native-svg';
-import { AlertCircle, Clock } from 'lucide-react-native';
+import { AlertCircle, Clock, Fingerprint } from 'lucide-react-native';
 import { THEME } from '../../src/constants/theme';
 import { PinKeypad } from '../../components/PinKeypad';
 import { PinService } from '../../src/services/pinService';
@@ -79,6 +79,9 @@ export default function AppLockScreen() {
   const triggerBiometricUnlock = async () => {
     const success = await BiometricService.authenticate('Unlock Niyojan');
     if (success) {
+      if (!isBiometricEnabled) {
+        await PinService.setBiometricEnabled(true).catch(() => {});
+      }
       unlockApp();
       router.replace('/(tabs)');
     }
@@ -162,14 +165,11 @@ export default function AppLockScreen() {
       {/* Top Header */}
       <View style={styles.headerArea}>
         <View style={styles.logoShadowWrap}>
-          <Svg width={68} height={68} viewBox="0 0 40 40" fill="none">
-            <Rect width="40" height="40" rx="10" fill="#173B70" />
-            <Path
-              d="M12 29V11L21 23.5V11H27V29L18 16.5V29H12Z"
-              fill="#FFFFFF"
-            />
-            <Circle cx="27" cy="12" r="3.2" fill="#2563EB" />
-          </Svg>
+          <Image
+            source={require('../../assets/images/logo.png')}
+            style={{ width: 72, height: 72, borderRadius: 18 }}
+            resizeMode="contain"
+          />
         </View>
 
         <Text style={styles.screenHeading}>Welcome back</Text>
@@ -202,13 +202,24 @@ export default function AppLockScreen() {
           onDigitPress={handleDigitPress}
           onBackspacePress={handleBackspace}
           onBiometricPress={triggerBiometricUnlock}
-          showBiometricButton={isBiometricEnabled && isBiometricAvailable && !isLockedOut}
+          showBiometricButton={isBiometricAvailable && !isLockedOut}
           disabled={isLockedOut || verifying}
         />
       </Animated.View>
 
-      {/* Forgot PIN & Account Recovery Footer */}
+      {/* Biometric & Forgot PIN Footer */}
       <View style={styles.footerArea}>
+        {isBiometricAvailable && !isLockedOut && (
+          <TouchableOpacity
+            style={styles.biometricPill}
+            onPress={triggerBiometricUnlock}
+            activeOpacity={0.75}
+          >
+            <Fingerprint size={16} color={THEME.colors.primaryBlue} style={{ marginRight: 6 }} />
+            <Text style={styles.biometricPillText}>Unlock with Biometrics</Text>
+          </TouchableOpacity>
+        )}
+
         <TouchableOpacity
           style={styles.forgotPinButton}
           onPress={handleForgotPin}
@@ -295,6 +306,22 @@ const styles = StyleSheet.create({
   footerArea: {
     alignItems: 'center',
     paddingBottom: 10,
+    gap: 10,
+  },
+  biometricPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: THEME.colors.lightBlue,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#D8E5FB',
+  },
+  biometricPillText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: THEME.colors.primaryBlue,
   },
   forgotPinButton: {
     paddingVertical: 10,

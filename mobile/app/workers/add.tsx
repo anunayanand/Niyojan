@@ -209,7 +209,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 20,
-    paddingBottom: 40,
+    paddingBottom: 140,
   },
   errorBox: {
     backgroundColor: THEME.colors.errorBg,

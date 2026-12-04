@@ -24,7 +24,7 @@ import {
 import { THEME, formatINR } from '../../src/constants/theme';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
-import { apiRequest, API_BASE_URL } from '../../src/services/api';
+import { apiRequest, getActiveApiBaseUrl, getStoredAccessToken } from '../../src/services/api';
 import {
   generateCompleteFinancialSummaryHtml,
   generateProfitLossStatementHtml,
@@ -41,12 +41,24 @@ export default function ExportScreen() {
   const handleExportExcel = async () => {
     setExportingExcel(true);
     try {
-      const downloadUrl = `${API_BASE_URL}/exports/excel`;
+      const [baseUrl, token] = await Promise.all([
+        getActiveApiBaseUrl(),
+        getStoredAccessToken(),
+      ]);
+      const downloadUrl = `${baseUrl}/exports/excel`;
       const fileUri = `${FileSystem.cacheDirectory}Niyojan_Complete_Report_${Date.now()}.xlsx`;
 
-      const downloadRes = await FileSystem.downloadAsync(downloadUrl, fileUri);
+      const downloadRes = await FileSystem.downloadAsync(downloadUrl, fileUri, {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
+      if (downloadRes.status !== 200) {
+        throw new Error(`Export failed with status ${downloadRes.status}`);
+      }
       if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(downloadRes.uri);
+        await Sharing.shareAsync(downloadRes.uri, {
+          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          dialogTitle: 'Share Niyojan Excel Backup',
+        });
       } else {
         Alert.alert('Download Complete', `File saved to ${downloadRes.uri}`);
       }
@@ -94,7 +106,7 @@ export default function ExportScreen() {
           presentUnits: att.presentUnits || 0,
           halfDays: att.halfDays || 0,
           absentDays: att.absentDays || 0,
-          attendanceRate: att.attendanceRate || 92,
+          attendanceRate: att.attendanceRate ?? 0,
         },
       });
 
@@ -160,7 +172,7 @@ export default function ExportScreen() {
         totalHalfDays: att.halfDays || 0,
         totalAbsentDays: att.absentDays || 0,
         totalEffectiveDays: att.totalEffectiveDays || 0,
-        attendancePercentage: att.attendanceRate || 92,
+        attendancePercentage: att.attendanceRate ?? 0,
         workerSummary: (att.workerSummary || []).map((w: any) => ({
           workerCode: w.workerCode || 'W',
           name: w.name,
@@ -357,7 +369,7 @@ export default function ExportScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.mainBackground },
-  scrollContent: { padding: 20, paddingBottom: 60 },
+  scrollContent: { padding: 20, paddingBottom: 140 },
   sectionHeader: {
     fontSize: 14,
     fontWeight: '700',

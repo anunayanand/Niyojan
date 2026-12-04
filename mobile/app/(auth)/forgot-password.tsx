@@ -16,16 +16,12 @@ import { Button } from '../../components/Button';
 import { Input } from '../../components/Input';
 import { apiRequest } from '../../src/services/api';
 
-const AUTHORIZED_ADMIN_EMAIL = (
-  process.env.EXPO_PUBLIC_AUTHORIZED_ADMIN_EMAIL || 'anunay3882@gmail.com'
-).toLowerCase().trim();
-
 export default function ForgotPasswordScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
   const [step, setStep] = useState<'request_code' | 'enter_new_password'>('request_code');
-  const [email, setEmail] = useState(AUTHORIZED_ADMIN_EMAIL);
+  const [email, setEmail] = useState('');
   const [token, setToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -169,7 +165,7 @@ export default function ForgotPasswordScreen() {
                 label="Administrator Email"
                 value={email}
                 onChangeText={setEmail}
-                placeholder={AUTHORIZED_ADMIN_EMAIL || 'anunay3882@gmail.com'}
+                placeholder="Enter your email"
                 keyboardType="email-address"
                 autoCapitalize="none"
                 leftIcon={<Mail size={18} color={THEME.colors.secondaryText} />}

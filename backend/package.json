@@ -9,6 +9,7 @@
     "dev": "tsx watch src/index.ts",
     "seed:admin": "tsx src/scripts/seedAdmin.ts",
     "seed:dummy": "tsx src/scripts/seedDummyData.ts",
+    "reset:prod": "tsx src/scripts/resetProduction.ts",
     "admin:reset-password": "tsx src/scripts/resetAdminPassword.ts",
     "admin:set-pin": "tsx src/scripts/setAdminPin.ts",
     "test": "vitest run"

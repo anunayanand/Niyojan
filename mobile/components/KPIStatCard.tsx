@@ -43,7 +43,7 @@ export const KPIStatCard: React.FC<KPIStatCardProps> = ({
   const badgeStyle = getBadgeColors();
 
   const content = (
-    <View style={[styles.card, fullWidth && styles.cardFull]}>
+    <View style={[styles.card, fullWidth ? styles.cardFull : !onPress && styles.cardHalf]}>
       <View style={styles.topRow}>
         <View style={[styles.iconContainer, { backgroundColor: iconBgColor }]}>
           {icon}
@@ -78,7 +78,7 @@ export const KPIStatCard: React.FC<KPIStatCardProps> = ({
       <TouchableOpacity
         onPress={onPress}
         activeOpacity={0.8}
-        style={fullWidth ? { width: '100%' } : { flex: 1 }}
+        style={fullWidth ? { width: '100%' } : { flex: 1, minWidth: 0 }}
       >
         {content}
       </TouchableOpacity>
@@ -101,6 +101,10 @@ const styles = StyleSheet.create({
   },
   cardFull: {
     width: '100%',
+  },
+  cardHalf: {
+    flex: 1,
+    minWidth: 0,
   },
   topRow: {
     flexDirection: 'row',

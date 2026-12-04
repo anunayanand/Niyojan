@@ -16,15 +16,15 @@ import { useAuthStore } from '../../src/store/authStore';
 export default function PinRecoveryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { startForgotPinRecovery } = useSecurityStore();
+  const { resetSecurityOnLogout } = useSecurityStore();
   const { logout } = useAuthStore();
   const [loading, setLoading] = useState(false);
 
   const handleProceedToReauth = async () => {
     setLoading(true);
     try {
-      // 1. Invalidate previous local PIN verifier
-      await startForgotPinRecovery();
+      // 1. Invalidate previous local PIN verifier & reset security state to UNAUTHENTICATED
+      await resetSecurityOnLogout();
 
       // 2. Sign out of current session to force fresh master password entry
       await logout();

@@ -9,6 +9,8 @@ import {
   Modal,
   Platform,
   ActivityIndicator,
+  Image,
+  Switch,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,6 +18,7 @@ import { useQuery } from '@tanstack/react-query';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as Print from 'expo-print';
+import * as ImagePicker from 'expo-image-picker';
 import {
   User,
   FileSpreadsheet,
@@ -32,9 +35,11 @@ import {
   Users,
   CheckCircle2,
   X,
-  ShieldCheck,
-  Cpu,
-  Database,
+  Camera,
+  Pencil,
+  Trash2,
+  Fingerprint,
+  Shield,
 } from 'lucide-react-native';
 import { THEME, formatINR } from '../../../src/constants/theme';
 import { Card } from '../../../components/Card';
@@ -43,14 +48,22 @@ import { Input } from '../../../components/Input';
 import { StatusBadge } from '../../../components/StatusBadge';
 import { SectionHeader } from '../../../components/SectionHeader';
 import { useAuthStore } from '../../../src/store/authStore';
+import { useSecurityStore } from '../../../src/store/securityStore';
+import { PinService } from '../../../src/services/pinService';
+import { BiometricService } from '../../../src/services/biometricService';
 import { SyncService } from '../../../src/services/syncService';
-import { apiRequest, API_BASE_URL } from '../../../src/services/api';
+import { apiRequest, getActiveApiBaseUrl, getStoredAccessToken } from '../../../src/services/api';
 import { generateCompleteFinancialSummaryHtml, exportOrSharePdf } from '../../../src/services/pdf';
 
 export default function ProfileAndReportsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { admin, logout } = useAuthStore();
+  const { admin, avatarUri, logout, updateName, updateAvatar, removeAvatar } = useAuthStore();
+  const {
+    isBiometricAvailable,
+    isBiometricEnabled,
+    refreshSecuritySettings,
+  } = useSecurityStore();
 
   const [filterPeriod, setFilterPeriod] = useState<'today' | 'this_month' | 'prev_month' | 'all'>('this_month');
   const [exportingExcel, setExportingExcel] = useState(false);
@@ -62,6 +75,15 @@ export default function ProfileAndReportsScreen() {
   const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
   const [pinLoading, setPinLoading] = useState(false);
+
+  // Edit Profile modal state
+  const [showEditProfileModal, setShowEditProfileModal] = useState(false);
+  const [editNameInput, setEditNameInput] = useState(admin?.name || '');
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  // Logout confirmation modal state
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   // Compute dates based on period
   const getDateRange = () => {
@@ -109,12 +131,24 @@ export default function ProfileAndReportsScreen() {
   const handleExportExcel = async () => {
     setExportingExcel(true);
     try {
-      const downloadUrl = `${API_BASE_URL}/exports/excel`;
+      const [baseUrl, token] = await Promise.all([
+        getActiveApiBaseUrl(),
+        getStoredAccessToken(),
+      ]);
+      const downloadUrl = `${baseUrl}/exports/excel`;
       const fileUri = `${FileSystem.cacheDirectory}Niyojan_Complete_Report_${Date.now()}.xlsx`;
 
-      const downloadRes = await FileSystem.downloadAsync(downloadUrl, fileUri);
+      const downloadRes = await FileSystem.downloadAsync(downloadUrl, fileUri, {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
+      if (downloadRes.status !== 200) {
+        throw new Error(`Export failed with status ${downloadRes.status}`);
+      }
       if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(downloadRes.uri);
+        await Sharing.shareAsync(downloadRes.uri, {
+          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          dialogTitle: 'Share Niyojan Excel Backup',
+        });
       } else {
         Alert.alert('Download Complete', `File saved to ${downloadRes.uri}`);
       }
@@ -129,6 +163,8 @@ export default function ProfileAndReportsScreen() {
   const handlePrintPdf = async () => {
     setExportingPdf(true);
     try {
+      const attRes = await apiRequest<{ data: any }>('/reports/attendance').catch(() => ({ data: {} }));
+      const att = attRes?.data || {};
       const html = generateCompleteFinancialSummaryHtml({
         adminName: admin?.name || 'Administrator',
         financials: {
@@ -149,11 +185,11 @@ export default function ProfileAndReportsScreen() {
           activeCount: activeWorkersCount,
         },
         attendance: {
-          totalWorkingDays: 14,
-          presentUnits: 120,
-          halfDays: 10,
-          absentDays: 10,
-          attendanceRate: 92,
+          totalWorkingDays: att.totalRecords || 0,
+          presentUnits: att.presentUnits || 0,
+          halfDays: att.halfDays || 0,
+          absentDays: att.absentDays || 0,
+          attendanceRate: att.attendanceRate ?? 0,
         },
       });
 
@@ -207,17 +243,84 @@ export default function ProfileAndReportsScreen() {
     }
   };
 
+  const handlePickAvatar = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Permission Required', 'Please allow photo library access to choose a profile picture.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+      if (!result.canceled && result.assets?.[0]?.uri) {
+        setSavingProfile(true);
+        await updateAvatar(result.assets[0].uri);
+      }
+    } catch (err: any) {
+      Alert.alert('Photo Error', err.message || 'Could not update profile picture');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    setSavingProfile(true);
+    try {
+      await removeAvatar();
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleSaveName = async () => {
+    if (!editNameInput.trim()) {
+      Alert.alert('Invalid Name', 'Please enter your name.');
+      return;
+    }
+    setSavingProfile(true);
+    try {
+      await updateName(editNameInput.trim());
+      setShowEditProfileModal(false);
+    } catch (err: any) {
+      Alert.alert('Update Failed', err.message || 'Could not update name');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleToggleBiometrics = async (value: boolean) => {
+    if (value) {
+      const available = await BiometricService.isHardwareAvailable();
+      if (!available) {
+        Alert.alert(
+          'Biometrics Unavailable',
+          'Please enroll Fingerprint or Face ID in your device settings first.'
+        );
+        return;
+      }
+      const verified = await BiometricService.authenticate('Enable Biometric Unlock');
+      if (!verified) return;
+    }
+    await PinService.setBiometricEnabled(value);
+    await refreshSecuritySettings();
+  };
+
   const handleLogout = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to log out of the administrator portal?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Log Out',
-        style: 'destructive',
-        onPress: async () => {
-          await logout();
-        },
-      },
-    ]);
+    setShowLogoutModal(true);
+  };
+
+  const confirmLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await logout();
+      setShowLogoutModal(false);
+    } finally {
+      setLoggingOut(false);
+    }
   };
 
   return (
@@ -245,22 +348,60 @@ export default function ProfileAndReportsScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: Math.max(insets.bottom, 12) + 96 },
+          { paddingBottom: Math.max(insets.bottom, 14) + 132 },
         ]}
       >
-        {/* Administrator Profile Card (Learnova Reference) */}
+        {/* Administrator Profile Card */}
         <Card style={styles.profileCard}>
           <View style={styles.profileRow}>
-            <View style={styles.avatarCircle}>
-              <Text style={styles.avatarText}>
-                {admin?.name ? admin.name.substring(0, 2).toUpperCase() : 'AD'}
-              </Text>
-            </View>
+            <TouchableOpacity
+              style={styles.avatarContainer}
+              onPress={handlePickAvatar}
+              activeOpacity={0.8}
+              disabled={savingProfile}
+            >
+              <View style={styles.avatarCircle}>
+                {avatarUri ? (
+                  <Image source={{ uri: avatarUri }} style={styles.avatarImage} />
+                ) : (
+                  <Text style={styles.avatarText}>
+                    {admin?.name ? admin.name.substring(0, 2).toUpperCase() : 'AD'}
+                  </Text>
+                )}
+              </View>
+              <View style={styles.cameraBadge}>
+                <Camera size={12} color={THEME.colors.white} />
+              </View>
+            </TouchableOpacity>
             <View style={styles.profileDetails}>
-              <Text style={styles.adminName}>{admin?.name || 'Administrator'}</Text>
-              <Text style={styles.adminEmail}>{admin?.email || 'admin@niyojan.com'}</Text>
-              <View style={styles.badgeRow}>
-                <StatusBadge status="active" label="Single Administrator" size="sm" />
+              <View style={styles.nameEditRow}>
+                <Text style={styles.adminName} numberOfLines={1}>
+                  {admin?.name || 'Administrator'}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => {
+                    setEditNameInput(admin?.name || '');
+                    setShowEditProfileModal(true);
+                  }}
+                  style={styles.editIconBtn}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Pencil size={14} color={THEME.colors.primaryBlue} />
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.adminEmail}>{admin?.email || 'anunay3882@gmail.com'}</Text>
+              <View style={styles.profileActionsRow}>
+                <TouchableOpacity onPress={handlePickAvatar} style={styles.photoActionPill}>
+                  <Text style={styles.photoActionText}>
+                    {avatarUri ? 'Change Photo' : 'Add Photo'}
+                  </Text>
+                </TouchableOpacity>
+                {avatarUri && (
+                  <TouchableOpacity onPress={handleRemoveAvatar} style={styles.removePhotoPill}>
+                    <Trash2 size={11} color={THEME.colors.danger} style={{ marginRight: 3 }} />
+                    <Text style={styles.removePhotoText}>Remove</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             </View>
           </View>
@@ -401,6 +542,45 @@ export default function ProfileAndReportsScreen() {
         {/* Security & Settings Group */}
         <SectionHeader title="Security & Authentication" subtitle="Access control & offline sync" />
         <Card style={styles.settingsGroupCard}>
+          <TouchableOpacity
+            style={styles.settingRow}
+            onPress={() => router.push('/settings')}
+          >
+            <View style={[styles.settingIconWrap, { backgroundColor: '#EFF6FF' }]}>
+              <Shield size={18} color={THEME.colors.primaryBlue} />
+            </View>
+            <View style={styles.settingTextWrap}>
+              <Text style={styles.settingTitle}>App Lock & Privacy Settings</Text>
+              <Text style={styles.settingDesc}>Auto-lock timer, PIN & security controls</Text>
+            </View>
+            <ChevronRight size={18} color={THEME.colors.secondaryText} />
+          </TouchableOpacity>
+
+          <View style={styles.settingDivider} />
+
+          <View style={styles.settingRow}>
+            <View style={[styles.settingIconWrap, { backgroundColor: '#EDF9F3' }]}>
+              <Fingerprint size={18} color={THEME.colors.success} />
+            </View>
+            <View style={styles.settingTextWrap}>
+              <Text style={styles.settingTitle}>Biometric Unlock</Text>
+              <Text style={styles.settingDesc}>
+                {isBiometricAvailable
+                  ? 'Use Fingerprint or Face ID to unlock'
+                  : 'No biometric hardware enrolled on device'}
+              </Text>
+            </View>
+            <Switch
+              value={isBiometricEnabled}
+              onValueChange={handleToggleBiometrics}
+              disabled={!isBiometricAvailable}
+              trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
+              thumbColor={isBiometricEnabled ? THEME.colors.primaryBlue : '#F8FAFC'}
+            />
+          </View>
+
+          <View style={styles.settingDivider} />
+
           <TouchableOpacity style={styles.settingRow} onPress={() => setShowPinModal(true)}>
             <View style={[styles.settingIconWrap, { backgroundColor: '#EFF6FF' }]}>
               <Lock size={18} color={THEME.colors.primaryBlue} />
@@ -442,32 +622,6 @@ export default function ProfileAndReportsScreen() {
           </TouchableOpacity>
         </Card>
 
-        {/* System & Engine Information */}
-        <SectionHeader title="System Architecture" subtitle="Verified technology stack" />
-        <Card style={styles.infoCard}>
-          <View style={styles.infoLine}>
-            <View style={styles.infoLineLeft}>
-              <Cpu size={16} color={THEME.colors.secondaryText} />
-              <Text style={styles.infoLineLabel}>Framework Stack</Text>
-            </View>
-            <Text style={styles.infoLineVal}>Expo SDK 57 (RN 0.86)</Text>
-          </View>
-          <View style={styles.infoLine}>
-            <View style={styles.infoLineLeft}>
-              <Database size={16} color={THEME.colors.secondaryText} />
-              <Text style={styles.infoLineLabel}>Cloud Database</Text>
-            </View>
-            <Text style={styles.infoLineVal}>MongoDB Atlas (Mongoose)</Text>
-          </View>
-          <View style={styles.infoLine}>
-            <View style={styles.infoLineLeft}>
-              <ShieldCheck size={16} color={THEME.colors.secondaryText} />
-              <Text style={styles.infoLineLabel}>Offline Storage</Text>
-            </View>
-            <Text style={styles.infoLineVal}>Expo SQLite Next (Paise precision)</Text>
-          </View>
-        </Card>
-
         {/* Sign Out Button */}
         <Button
           title="Sign Out of Portal"
@@ -478,6 +632,90 @@ export default function ProfileAndReportsScreen() {
           style={styles.logoutButton}
         />
       </ScrollView>
+
+      {/* Edit Profile Name & Picture Modal */}
+      <Modal visible={showEditProfileModal} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <View style={styles.modalTitleRow}>
+                <View style={[styles.modalIconWrap, { backgroundColor: '#EFF6FF' }]}>
+                  <User size={20} color={THEME.colors.primaryBlue} />
+                </View>
+                <Text style={styles.modalHeading}>Edit Profile</Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowEditProfileModal(false)}>
+                <X size={20} color={THEME.colors.secondaryText} />
+              </TouchableOpacity>
+            </View>
+
+            <Input
+              label="Administrator Name"
+              placeholder="Enter your full name"
+              value={editNameInput}
+              onChangeText={setEditNameInput}
+              style={{ marginTop: 8 }}
+            />
+
+            <View style={styles.modalActions}>
+              <Button
+                title="Cancel"
+                variant="outline"
+                onPress={() => setShowEditProfileModal(false)}
+                disabled={savingProfile}
+                style={{ flex: 1, marginRight: 8 }}
+              />
+              <Button
+                title="Save Changes"
+                variant="primary"
+                onPress={handleSaveName}
+                loading={savingProfile}
+                style={{ flex: 1 }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Logout Confirmation Modal */}
+      <Modal visible={showLogoutModal} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <View style={styles.modalTitleRow}>
+                <View style={[styles.modalIconWrap, { backgroundColor: '#FDF2F2' }]}>
+                  <LogOut size={20} color={THEME.colors.danger} />
+                </View>
+                <Text style={styles.modalHeading}>Confirm Sign Out</Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowLogoutModal(false)} disabled={loggingOut}>
+                <X size={20} color={THEME.colors.secondaryText} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.modalDescription}>
+              Are you sure you want to sign out of Niyojan? You will need your administrator password to sign back in.
+            </Text>
+
+            <View style={styles.modalActions}>
+              <Button
+                title="Cancel"
+                variant="outline"
+                onPress={() => setShowLogoutModal(false)}
+                disabled={loggingOut}
+                style={{ flex: 1, marginRight: 8 }}
+              />
+              <Button
+                title="Sign Out"
+                variant="danger"
+                onPress={confirmLogout}
+                loading={loggingOut}
+                style={{ flex: 1 }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Change UPI PIN Modal */}
       <Modal visible={showPinModal} transparent animationType="fade">
@@ -588,16 +826,37 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  avatarContainer: {
+    position: 'relative',
+    marginRight: 16,
+  },
   avatarCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     backgroundColor: THEME.colors.primaryNavy,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 16,
     borderWidth: 2,
     borderColor: THEME.colors.lightBlue,
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+  },
+  cameraBadge: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: THEME.colors.primaryBlue,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: THEME.colors.white,
   },
   avatarText: {
     fontSize: 20,
@@ -607,19 +866,56 @@ const styles = StyleSheet.create({
   profileDetails: {
     flex: 1,
   },
+  nameEditRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  editIconBtn: {
+    padding: 4,
+    borderRadius: 8,
+    backgroundColor: THEME.colors.lightBlue,
+  },
   adminName: {
     fontSize: 18,
     fontWeight: '700',
     color: THEME.colors.primaryNavy,
+    flexShrink: 1,
   },
   adminEmail: {
     fontSize: 13,
     color: THEME.colors.secondaryText,
     marginTop: 2,
   },
-  badgeRow: {
-    marginTop: 6,
-    alignSelf: 'flex-start',
+  profileActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+  },
+  photoActionPill: {
+    backgroundColor: THEME.colors.lightBlue,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  photoActionText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: THEME.colors.primaryBlue,
+  },
+  removePhotoPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FDF2F2',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  removePhotoText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: THEME.colors.danger,
   },
   filterStrip: {
     flexDirection: 'row',
