@@ -5,14 +5,10 @@ import {
   PAYMENT_METHODS,
 } from '../constants';
 
-// Password requirement: at least 10 chars, includes uppercase, lowercase, number, and special char
+// Password requirement: at least 6 chars
 export const passwordSchema = z
   .string()
-  .min(10, 'Password must be at least 10 characters long')
-  .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
-  .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
-  .regex(/[0-9]/, 'Password must contain at least one number')
-  .regex(/[^A-Za-z0-9]/, 'Password must contain at least one special character');
+  .min(6, 'Password must be at least 6 characters long');
 
 export const loginSchema = z.object({
   email: z.string().email('Invalid email address').toLowerCase().trim(),

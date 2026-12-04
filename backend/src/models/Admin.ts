@@ -14,6 +14,12 @@ const AdminSchema = new Schema<AdminDocument>(
       lowercase: true,
       index: true,
     },
+    clerkUserId: {
+      type: String,
+      unique: true,
+      sparse: true,
+      index: true,
+    },
     passwordHash: { type: String, required: true },
     pinHash: { type: String },
     role: { type: String, default: 'admin', enum: ['admin'] },

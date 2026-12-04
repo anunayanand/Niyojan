@@ -9,6 +9,7 @@ export interface IAdmin {
   _id: string;
   name: string;
   email: string;
+  clerkUserId?: string;
   passwordHash: string;
   pinHash?: string;
   role: 'admin';

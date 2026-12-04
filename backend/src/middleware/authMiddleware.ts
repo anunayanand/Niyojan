@@ -27,6 +27,7 @@ export async function requireAuth(
     }
 
     const token = authHeader.split(' ')[1];
+
     let decoded;
     try {
       decoded = verifyAccessToken(token);
@@ -58,7 +59,7 @@ export async function requireAuth(
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: { code: 'AUTH_ERROR', message: 'Authentication error' },
+      error: { code: 'AUTH_INTERNAL_ERROR', message: 'Authentication processing error' },
     });
   }
 }

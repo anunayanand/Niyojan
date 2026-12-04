@@ -220,7 +220,7 @@ async function seedDummyData() {
         const worker = createdWorkers[i];
 
         // Sunday is off for most, or half-day
-        let status = ATTENDANCE_STATUS.PRESENT;
+        let status: (typeof ATTENDANCE_STATUS)[keyof typeof ATTENDANCE_STATUS] = ATTENDANCE_STATUS.PRESENT;
         let fraction = 1.0;
 
         if (dayOfWeek === 7) {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,8 @@ import {
   TouchableOpacity,
   Alert,
   Modal,
+  Switch,
+  Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
@@ -19,47 +21,142 @@ import {
   Info,
   Lock,
   X,
+  Fingerprint,
+  Clock,
+  CheckCircle2,
 } from 'lucide-react-native';
+import { useAuthStore } from '../../src/store/authStore';
 import { THEME } from '../../src/constants/theme';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { Input } from '../../components/Input';
-import { useAuthStore } from '../../src/store/authStore';
+import { PinKeypad } from '../../components/PinKeypad';
+import { PinService } from '../../src/services/pinService';
+import { BiometricService } from '../../src/services/biometricService';
+import { useSecurityStore } from '../../src/store/securityStore';
 import { SyncService } from '../../src/services/syncService';
-import { apiRequest } from '../../src/services/api';
+
+const TIMEOUT_OPTIONS = [
+  { label: 'Immediately', seconds: 0 },
+  { label: '30s', seconds: 30 },
+  { label: '1 min', seconds: 60 },
+  { label: '5 min', seconds: 300 },
+];
 
 export default function SettingsScreen() {
   const router = useRouter();
   const { admin, logout } = useAuthStore();
+  const {
+    isBiometricAvailable,
+    isBiometricEnabled,
+    autoLockTimeoutSeconds,
+    refreshSecuritySettings,
+    lockApp,
+    resetSecurityOnLogout,
+  } = useSecurityStore();
+
   const [syncing, setSyncing] = useState(false);
 
   // Change PIN modal state
   const [showPinModal, setShowPinModal] = useState(false);
+  const [pinChangeStep, setPinChangeStep] = useState<'current' | 'new' | 'confirm'>('current');
   const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
-  const [pinLoading, setPinLoading] = useState(false);
+  const [confirmPin, setConfirmPin] = useState('');
+  const [pinError, setPinError] = useState('');
 
-  const handleChangePin = async () => {
-    if (!newPin || newPin.length !== 4) {
-      Alert.alert('Invalid PIN', 'New PIN must be exactly 4 digits');
-      return;
+  useEffect(() => {
+    refreshSecuritySettings();
+  }, []);
+
+  const handleToggleBiometric = async (value: boolean) => {
+    if (value) {
+      const res = await BiometricService.enableBiometricUnlock();
+      if (!res.success) {
+        Alert.alert('Biometric Unavailable', res.message || 'Could not enable biometric unlock.');
+      } else {
+        await refreshSecuritySettings();
+      }
+    } else {
+      await BiometricService.disableBiometricUnlock();
+      await refreshSecuritySettings();
     }
-    setPinLoading(true);
-    try {
-      await apiRequest('/auth/change-pin', {
-        method: 'POST',
-        body: JSON.stringify({ currentPin, newPin }),
-      });
-      Alert.alert('Success', 'Your 4-digit UPI PIN has been updated successfully!');
-      setShowPinModal(false);
-      setCurrentPin('');
-      setNewPin('');
-    } catch (err: any) {
-      Alert.alert('Error', err.message || 'Failed to update PIN');
-    } finally {
-      setPinLoading(false);
+  };
+
+  const handleSelectTimeout = async (seconds: number) => {
+    await PinService.setAutoLockTimeoutSeconds(seconds);
+    await refreshSecuritySettings();
+  };
+
+  const handleLockImmediately = () => {
+    lockApp();
+    router.replace('/(auth)/app-lock');
+  };
+
+  // Change PIN Flow
+  const handleDigitPress = async (digit: string) => {
+    setPinError('');
+    if (pinChangeStep === 'current') {
+      if (currentPin.length >= 4) return;
+      const next = currentPin + digit;
+      setCurrentPin(next);
+
+      if (next.length === 4) {
+        // Verify current PIN
+        const verifyRes = await PinService.verifyPin(next);
+        if (verifyRes.success) {
+          setPinChangeStep('new');
+        } else {
+          setPinError('Current PIN is incorrect.');
+          setCurrentPin('');
+        }
+      }
+    } else if (pinChangeStep === 'new') {
+      if (newPin.length >= 4) return;
+      const next = newPin + digit;
+      setNewPin(next);
+
+      if (next.length === 4) {
+        setPinChangeStep('confirm');
+      }
+    } else {
+      if (confirmPin.length >= 4) return;
+      const next = confirmPin + digit;
+      setConfirmPin(next);
+
+      if (next.length === 4) {
+        if (newPin !== next) {
+          setPinError('New PINs do not match. Please re-enter.');
+          setConfirmPin('');
+        } else {
+          // Save new PIN
+          await PinService.savePin(newPin);
+          Alert.alert('PIN Updated', 'Your security PIN has been updated successfully!');
+          closePinModal();
+        }
+      }
     }
+  };
+
+  const handleBackspace = () => {
+    setPinError('');
+    if (pinChangeStep === 'current') {
+      setCurrentPin((prev) => prev.slice(0, -1));
+    } else if (pinChangeStep === 'new') {
+      setNewPin((prev) => prev.slice(0, -1));
+    } else {
+      setConfirmPin((prev) => prev.slice(0, -1));
+    }
+  };
+
+  const closePinModal = () => {
+    setShowPinModal(false);
+    setPinChangeStep('current');
+    setCurrentPin('');
+    setNewPin('');
+    setConfirmPin('');
+    setPinError('');
   };
 
   const handleSyncAll = async () => {
@@ -78,21 +175,39 @@ export default function SettingsScreen() {
   };
 
   const handleLogout = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to log out of the administrator portal?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Log Out',
-        style: 'destructive',
-        onPress: async () => {
-          await logout();
+    Alert.alert(
+      'Sign Out of Niyojan',
+      'Signing out will clear local lock credentials and require your administrator password to sign in again.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Sign Out',
+          style: 'destructive',
+          onPress: async () => {
+            await resetSecurityOnLogout();
+            await logout();
+            router.replace('/(auth)/login');
+          },
         },
-      },
-    ]);
+      ]
+    );
   };
+
+  const activeModalPin =
+    pinChangeStep === 'current'
+      ? currentPin
+      : pinChangeStep === 'new'
+      ? newPin
+      : confirmPin;
+
+  const adminEmail =
+    admin?.email ||
+    process.env.EXPO_PUBLIC_AUTHORIZED_ADMIN_EMAIL ||
+    'anunay3882@gmail.com';
 
   return (
     <View style={styles.container}>
-      <Header title="Settings & Admin" subtitle="Administrator Configuration" showBack />
+      <Header title="Settings & Admin" subtitle="Security & System Management" showBack />
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Administrator Profile Card */}
@@ -103,44 +218,110 @@ export default function SettingsScreen() {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.name}>{admin?.name || 'Administrator'}</Text>
-              <Text style={styles.email}>{admin?.email || 'admin@niyojan.com'}</Text>
-              <Text style={styles.role}>Single-Company Administrator</Text>
+              <Text style={styles.email}>{adminEmail}</Text>
+              <Text style={styles.role}>Master Administrator</Text>
             </View>
           </View>
         </Card>
 
-        {/* Security & Password */}
-        <Text style={styles.sectionHeader}>Security & Privacy</Text>
+        {/* Security & App Lock Settings */}
+        <Text style={styles.sectionHeader}>Security & App Lock</Text>
         <Card style={styles.card}>
+          {/* Change PIN */}
           <TouchableOpacity
             style={styles.settingItem}
             onPress={() => setShowPinModal(true)}
+            activeOpacity={0.7}
           >
             <View style={styles.settingLeft}>
-              <Lock size={20} color={THEME.colors.primaryBlue} />
+              <View style={[styles.iconWrap, { backgroundColor: THEME.colors.lightBlue }]}>
+                <Lock size={18} color={THEME.colors.primaryBlue} />
+              </View>
               <View style={{ marginLeft: 12 }}>
-                <Text style={styles.settingTitle}>Change UPI PIN</Text>
+                <Text style={styles.settingTitle}>Change Security PIN</Text>
                 <Text style={styles.settingSub}>Update your 4-digit quick unlock PIN</Text>
               </View>
             </View>
             <Text style={styles.chevron}>→</Text>
           </TouchableOpacity>
 
-          <View style={{ height: 1, backgroundColor: THEME.colors.border, marginVertical: 10 }} />
+          <View style={styles.divider} />
 
-          <TouchableOpacity
-            style={styles.settingItem}
-            onPress={() => router.push('/settings/change-password')}
-          >
+          {/* Biometric Toggle */}
+          <View style={styles.settingItem}>
             <View style={styles.settingLeft}>
-              <KeyRound size={20} color={THEME.colors.primaryNavy} />
-              <View style={{ marginLeft: 12 }}>
-                <Text style={styles.settingTitle}>Change Password</Text>
-                <Text style={styles.settingSub}>Update your administrator password</Text>
+              <View style={[styles.iconWrap, { backgroundColor: '#EDF9F3' }]}>
+                <Fingerprint size={18} color={THEME.colors.success} />
+              </View>
+              <View style={{ marginLeft: 12, flex: 1 }}>
+                <Text style={styles.settingTitle}>Biometric Unlock</Text>
+                <Text style={styles.settingSub}>
+                  {isBiometricAvailable
+                    ? 'Unlock with Fingerprint or Face ID'
+                    : 'Not supported on this device'}
+                </Text>
               </View>
             </View>
-            <Text style={styles.chevron}>→</Text>
-          </TouchableOpacity>
+            <Switch
+              value={isBiometricEnabled}
+              onValueChange={handleToggleBiometric}
+              disabled={!isBiometricAvailable}
+              trackColor={{ false: '#E2E8F0', true: THEME.colors.primaryBlue }}
+              thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
+            />
+          </View>
+
+          <View style={styles.divider} />
+
+          {/* Auto Lock Timeout */}
+          <View style={{ paddingVertical: 6 }}>
+            <View style={styles.settingLeft}>
+              <View style={[styles.iconWrap, { backgroundColor: '#FEF8EC' }]}>
+                <Clock size={18} color={THEME.colors.warning} />
+              </View>
+              <View style={{ marginLeft: 12 }}>
+                <Text style={styles.settingTitle}>Auto-Lock on Inactivity</Text>
+                <Text style={styles.settingSub}>Lock app when minimized or in background</Text>
+              </View>
+            </View>
+
+            <View style={styles.timeoutButtonsRow}>
+              {TIMEOUT_OPTIONS.map((opt) => {
+                const isSelected = autoLockTimeoutSeconds === opt.seconds;
+                return (
+                  <TouchableOpacity
+                    key={opt.seconds}
+                    style={[
+                      styles.timeoutPill,
+                      isSelected && styles.timeoutPillSelected,
+                    ]}
+                    onPress={() => handleSelectTimeout(opt.seconds)}
+                    activeOpacity={0.7}
+                  >
+                    <Text
+                      style={[
+                        styles.timeoutPillText,
+                        isSelected && styles.timeoutPillTextSelected,
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={styles.divider} />
+
+          {/* Lock App Now */}
+          <Button
+            title="Lock Application Now"
+            onPress={handleLockImmediately}
+            variant="secondary"
+            size="sm"
+            style={{ marginTop: 6 }}
+          />
         </Card>
 
         {/* Offline & Data Synchronization */}
@@ -148,7 +329,9 @@ export default function SettingsScreen() {
         <Card style={styles.card}>
           <View style={styles.settingItem}>
             <View style={styles.settingLeft}>
-              <RefreshCw size={20} color={THEME.colors.primaryBlue} />
+              <View style={[styles.iconWrap, { backgroundColor: THEME.colors.softBlueSurface }]}>
+                <RefreshCw size={18} color={THEME.colors.primaryNavy} />
+              </View>
               <View style={{ marginLeft: 12 }}>
                 <Text style={styles.settingTitle}>Local Database & Queue</Text>
                 <Text style={styles.settingSub}>Sync offline attendance records to cloud</Text>
@@ -171,9 +354,12 @@ export default function SettingsScreen() {
           <TouchableOpacity
             style={styles.settingItem}
             onPress={() => router.push('/reports/import')}
+            activeOpacity={0.7}
           >
             <View style={styles.settingLeft}>
-              <FileSpreadsheet size={20} color={THEME.colors.success} />
+              <View style={[styles.iconWrap, { backgroundColor: '#EDF9F3' }]}>
+                <FileSpreadsheet size={18} color={THEME.colors.success} />
+              </View>
               <View style={{ marginLeft: 12 }}>
                 <Text style={styles.settingTitle}>Historical Excel Import</Text>
                 <Text style={styles.settingSub}>Import previous records from multi-sheet Excel</Text>
@@ -191,82 +377,54 @@ export default function SettingsScreen() {
             <Text style={styles.infoVal}>Expo SDK 57 (RN 0.86)</Text>
           </View>
           <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>Authentication Core</Text>
+            <Text style={styles.infoVal}>Native Niyojan + SecureStore PIN</Text>
+          </View>
+          <View style={styles.infoRow}>
             <Text style={styles.infoLabel}>Database Engine</Text>
             <Text style={styles.infoVal}>MongoDB Atlas + Mongoose</Text>
           </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Local SQLite Engine</Text>
-            <Text style={styles.infoVal}>Expo SQLite Next</Text>
-          </View>
         </Card>
 
-        {/* Sign Out */}
-        <Button
-          title="Sign Out of Session"
-          onPress={handleLogout}
-          variant="danger"
-          size="lg"
-          icon={<LogOut size={18} color={THEME.colors.white} />}
-          style={{ marginTop: 24 }}
-        />
+        {/* Sign Out Button */}
+        <TouchableOpacity style={styles.logoutButton} onPress={handleLogout} activeOpacity={0.7}>
+          <LogOut size={20} color={THEME.colors.danger} />
+          <Text style={styles.logoutText}>Sign Out of Administrator Account</Text>
+        </TouchableOpacity>
       </ScrollView>
 
-      {/* Change UPI PIN Modal */}
-      <Modal visible={showPinModal} transparent animationType="fade">
+      {/* Change PIN Modal */}
+      <Modal visible={showPinModal} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Lock size={20} color={THEME.colors.primaryBlue} />
-                <Text style={styles.modalTitle}>Change UPI PIN</Text>
-              </View>
-              <TouchableOpacity onPress={() => setShowPinModal(false)}>
+              <Text style={styles.modalTitle}>
+                {pinChangeStep === 'current'
+                  ? 'Enter Current PIN'
+                  : pinChangeStep === 'new'
+                  ? 'Enter New 4-Digit PIN'
+                  : 'Confirm New 4-Digit PIN'}
+              </Text>
+              <TouchableOpacity onPress={closePinModal} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                 <X size={20} color={THEME.colors.secondaryText} />
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.modalSubtitle}>
-              Update your 4-digit PIN used to quickly unlock the app.
+            <Text style={styles.modalSub}>
+              {pinChangeStep === 'current'
+                ? 'Verify your identity by entering your current PIN.'
+                : pinChangeStep === 'new'
+                ? 'Choose a new 4-digit quick unlock PIN.'
+                : 'Repeat your new PIN to confirm.'}
             </Text>
 
-            <Input
-              label="Current PIN"
-              placeholder="Enter current 4-digit PIN"
-              value={currentPin}
-              onChangeText={setCurrentPin}
-              keyboardType="number-pad"
-              maxLength={4}
-              secureTextEntry
-              style={{ marginTop: 10 }}
-            />
+            {pinError ? <Text style={styles.modalError}>{pinError}</Text> : <View style={{ height: 16 }} />}
 
-            <Input
-              label="New PIN"
-              placeholder="Enter new 4-digit PIN"
-              value={newPin}
-              onChangeText={setNewPin}
-              keyboardType="number-pad"
-              maxLength={4}
-              secureTextEntry
-              style={{ marginTop: 10 }}
+            <PinKeypad
+              pin={activeModalPin}
+              onDigitPress={handleDigitPress}
+              onBackspacePress={handleBackspace}
             />
-
-            <View style={styles.modalBtnRow}>
-              <Button
-                title="Cancel"
-                variant="outline"
-                size="md"
-                onPress={() => setShowPinModal(false)}
-                style={{ flex: 1, marginRight: 8 }}
-              />
-              <Button
-                title="Save PIN"
-                size="md"
-                loading={pinLoading}
-                onPress={handleChangePin}
-                style={{ flex: 1, marginLeft: 8 }}
-              />
-            </View>
           </View>
         </View>
       </Modal>
@@ -277,63 +435,129 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.colors.mainBackground },
   scrollContent: { padding: 16, paddingBottom: 40 },
-  card: { padding: 16, marginBottom: 12 },
+  card: { marginBottom: 16, padding: 16 },
   profileHeader: { flexDirection: 'row', alignItems: 'center' },
   avatar: {
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: THEME.colors.softBlueSurface,
+    backgroundColor: THEME.colors.lightBlue,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 14,
   },
-  name: { fontSize: 17, fontWeight: '700', color: THEME.colors.primaryNavy },
+  name: { fontSize: 16, fontWeight: '700', color: THEME.colors.primaryNavy },
   email: { fontSize: 13, color: THEME.colors.secondaryText, marginTop: 2 },
-  role: { fontSize: 11, fontWeight: '600', color: THEME.colors.primaryBlue, marginTop: 4 },
-  sectionHeader: { fontSize: 14, fontWeight: '700', color: THEME.colors.primaryNavy, marginTop: 12, marginBottom: 8 },
-  settingItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
+  role: { fontSize: 11, color: THEME.colors.primaryBlue, fontWeight: '600', marginTop: 4 },
+  sectionHeader: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: THEME.colors.secondaryText,
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+    marginBottom: 8,
+    marginLeft: 4,
+  },
+  settingItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 6,
+  },
   settingLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
-  settingTitle: { fontSize: 14, fontWeight: '600', color: THEME.colors.primaryText },
-  settingSub: { fontSize: 11, color: THEME.colors.secondaryText, marginTop: 2 },
-  chevron: { fontSize: 18, color: THEME.colors.secondaryText },
-  infoRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 },
-  infoLabel: { fontSize: 12, color: THEME.colors.secondaryText },
-  infoVal: { fontSize: 12, fontWeight: '600', color: THEME.colors.primaryNavy },
+  iconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  settingTitle: { fontSize: 14, fontWeight: '600', color: THEME.colors.primaryNavy },
+  settingSub: { fontSize: 12, color: THEME.colors.secondaryText, marginTop: 2 },
+  chevron: { fontSize: 18, color: '#94A3B8' },
+  divider: { height: 1, backgroundColor: THEME.colors.border, marginVertical: 10 },
+  timeoutButtonsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+  },
+  timeoutPill: {
+    flex: 1,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+  },
+  timeoutPillSelected: {
+    backgroundColor: THEME.colors.primaryBlue,
+  },
+  timeoutPillText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: THEME.colors.secondaryText,
+  },
+  timeoutPillTextSelected: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  infoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  infoLabel: { fontSize: 13, color: THEME.colors.secondaryText },
+  infoVal: { fontSize: 13, fontWeight: '600', color: THEME.colors.primaryNavy },
+  logoutButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#F8D7DA',
+    marginTop: 8,
+    marginBottom: 20,
+    gap: 8,
+  },
+  logoutText: { fontSize: 14, fontWeight: '700', color: THEME.colors.danger },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
+    backgroundColor: 'rgba(23, 32, 51, 0.45)',
+    justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: THEME.colors.white,
-    borderRadius: THEME.radius.card,
-    padding: 22,
-    width: '100%',
-    maxWidth: 360,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 20,
+    paddingBottom: 40,
+    alignItems: 'center',
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    width: '100%',
     marginBottom: 8,
   },
   modalTitle: {
     fontSize: 17,
     fontWeight: '700',
     color: THEME.colors.primaryNavy,
-    marginLeft: 8,
   },
-  modalSubtitle: {
-    fontSize: 12,
+  modalSub: {
+    fontSize: 13,
     color: THEME.colors.secondaryText,
-    marginBottom: 12,
-    lineHeight: 16,
+    textAlign: 'center',
+    marginBottom: 10,
   },
-  modalBtnRow: {
-    flexDirection: 'row',
-    marginTop: 18,
+  modalError: {
+    fontSize: 12.5,
+    color: THEME.colors.danger,
+    fontWeight: '600',
+    marginBottom: 10,
   },
 });

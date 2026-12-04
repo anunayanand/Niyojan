@@ -20,12 +20,17 @@ import { QuickActionSheet } from './QuickActionSheet';
 interface FloatingBottomNavigationProps {
   state: any;
   descriptors?: any;
-  navigation: any;
+  navigation?: any;
+  emitter?: any;
+  navigateToTab?: (routeKey: string) => void;
+  insets?: any;
 }
 
 export const FloatingBottomNavigation: React.FC<FloatingBottomNavigationProps> = ({
   state,
   navigation,
+  emitter,
+  navigateToTab,
 }) => {
   const insets = useSafeAreaInsets();
   const [showQuickActions, setShowQuickActions] = useState(false);
@@ -35,18 +40,27 @@ export const FloatingBottomNavigation: React.FC<FloatingBottomNavigationProps> =
   const navigateTo = (routeName: string) => {
     const route = state?.routes?.find((r: any) => r.name === routeName);
     if (!route) {
-      navigation.navigate(routeName);
+      if (navigation?.navigate) {
+        navigation.navigate(routeName);
+      }
       return;
     }
 
-    const event = navigation.emit({
-      type: 'tabPress',
-      target: route.key,
-      canPreventDefault: true,
-    });
+    const emitFn = emitter?.emit || navigation?.emit;
+    const event = emitFn
+      ? emitFn({
+          type: 'tabPress',
+          target: route.key,
+          canPreventDefault: true,
+        })
+      : { defaultPrevented: false };
 
-    if (!event.defaultPrevented) {
-      navigation.navigate(route.name);
+    if (!event?.defaultPrevented) {
+      if (navigateToTab) {
+        navigateToTab(route.key);
+      } else if (navigation?.navigate) {
+        navigation.navigate(route.name);
+      }
     }
   };
 

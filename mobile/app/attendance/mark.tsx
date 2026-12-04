@@ -183,7 +183,7 @@ export default function MarkAttendanceScreen() {
             workers.length === 0 && { flex: 1 },
           ]}
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} />}
+          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { refetch(); }} />}
           renderItem={({ item }) => {
             const record = attendanceMap.get(item._id);
             const currentStatus = record?.status;

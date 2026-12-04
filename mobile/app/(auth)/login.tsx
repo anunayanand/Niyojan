@@ -1,703 +1,313 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  ActivityIndicator,
-  Modal,
-  SafeAreaView,
-  ScrollView,
+  KeyboardAvoidingView,
   Platform,
+  ScrollView,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import {
-  ShieldCheck,
-  Delete,
-  Server,
-  CheckCircle2,
-  AlertCircle,
-  ChevronDown,
-  ChevronUp,
-  Lock,
-  Info,
-  X,
-} from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ShieldCheck, Mail, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react-native';
+import Svg, { Rect, Path, Circle } from 'react-native-svg';
 import { THEME } from '../../src/constants/theme';
 import { Button } from '../../components/Button';
 import { Input } from '../../components/Input';
+import { PinService } from '../../src/services/pinService';
+import { useSecurityStore } from '../../src/store/securityStore';
 import { useAuthStore } from '../../src/store/authStore';
-import {
-  getActiveApiBaseUrl,
-  setCustomApiUrl,
-  testServerHealth,
-  resolveDefaultApiUrl,
-} from '../../src/services/api';
 
-const PIN_LENGTH = 4;
+const AUTHORIZED_ADMIN_EMAIL = (
+  process.env.EXPO_PUBLIC_AUTHORIZED_ADMIN_EMAIL || 'anunay3882@gmail.com'
+).toLowerCase().trim();
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { loginWithPin } = useAuthStore();
+  const insets = useSafeAreaInsets();
+  const { setSecurityState } = useSecurityStore();
+  const { login } = useAuthStore();
 
-  const [pin, setPin] = useState('');
+  const [email, setEmail] = useState(AUTHORIZED_ADMIN_EMAIL);
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [adminName, setAdminName] = useState('Administrator');
 
-  // Server connection state
-  const [showServerSettings, setShowServerSettings] = useState(false);
-  const [showForgotModal, setShowForgotModal] = useState(false);
-  const [apiUrl, setApiUrl] = useState('');
-  const [testingConnection, setTestingConnection] = useState(false);
-  const [connectionStatus, setConnectionStatus] = useState<{
-    ok: boolean;
-    message: string;
-    dbConnected?: boolean;
-  } | null>(null);
+  const handleSignIn = async () => {
+    setErrorMessage('');
+    const cleanEmail = email.trim().toLowerCase();
 
-  useEffect(() => {
-    getActiveApiBaseUrl().then((url) => {
-      setApiUrl(url);
-      testServerHealth(url).then(setConnectionStatus);
-    });
-  }, []);
-
-  const handleKeyPress = async (val: string) => {
-    if (loading) return;
-    if (errorMessage) setErrorMessage('');
-
-    if (pin.length < PIN_LENGTH) {
-      const nextPin = pin + val;
-      setPin(nextPin);
-
-      // Auto-submit on completing PIN length
-      if (nextPin.length === PIN_LENGTH) {
-        await submitPin(nextPin);
-      }
+    if (!cleanEmail) {
+      setErrorMessage('Please enter your administrator email.');
+      return;
     }
-  };
+    if (!password) {
+      setErrorMessage('Please enter your password.');
+      return;
+    }
 
-  const handleBackspace = () => {
-    if (loading) return;
-    if (errorMessage) setErrorMessage('');
-    setPin((prev) => prev.slice(0, -1));
-  };
+    if (AUTHORIZED_ADMIN_EMAIL && cleanEmail !== AUTHORIZED_ADMIN_EMAIL) {
+      setErrorMessage(
+        `Access Restricted: Only the authorized administrator (${AUTHORIZED_ADMIN_EMAIL}) can access this Niyojan instance.`
+      );
+      return;
+    }
 
-  const handleClear = () => {
-    if (loading) return;
-    setPin('');
-    setErrorMessage('');
-  };
-
-  const submitPin = async (enteredPin: string) => {
     setLoading(true);
-    setErrorMessage('');
 
     try {
-      await loginWithPin(enteredPin);
-      router.replace('/(tabs)');
+      await login(cleanEmail, password);
+      await proceedPostLogin();
     } catch (err: any) {
-      setPin('');
-      setErrorMessage(err.message || 'Incorrect PIN. Please try again.');
+      console.error('[Login Error]:', err);
+      setErrorMessage(
+        err?.message || 'Authentication failed. Please check your credentials and try again.'
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  const handleTestConnection = async () => {
-    setTestingConnection(true);
-    try {
-      const res = await testServerHealth(apiUrl.trim());
-      setConnectionStatus(res);
-      if (res.ok) {
-        await setCustomApiUrl(apiUrl.trim());
-      }
-    } finally {
-      setTestingConnection(false);
+  const proceedPostLogin = async () => {
+    const hasPin = await PinService.hasConfiguredPin();
+    if (!hasPin) {
+      setSecurityState('PIN_SETUP_REQUIRED');
+      router.replace('/(auth)/pin-setup');
+    } else {
+      setSecurityState('PIN_UNLOCK_REQUIRED');
+      router.replace('/(auth)/app-lock');
     }
   };
 
-  const handleResetDefaultUrl = async () => {
-    const defaultUrl = resolveDefaultApiUrl();
-    setApiUrl(defaultUrl);
-    await setCustomApiUrl('');
-    const res = await testServerHealth(defaultUrl);
-    setConnectionStatus(res);
-  };
-
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.container}>
-        {/* Top Header & Connection Pill */}
-        <View style={styles.topBar}>
-          <View style={styles.brandRow}>
-            <ShieldCheck size={22} color={THEME.colors.primaryBlue} />
-            <Text style={styles.brandText}>Niyojan</Text>
+    <KeyboardAvoidingView
+      style={styles.keyboardAvoid}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContainer,
+          { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 },
+        ]}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* Header with Minimal Niyojan Logo */}
+        <View style={styles.headerArea}>
+          <View style={styles.logoShadowWrap}>
+            <Svg width={64} height={64} viewBox="0 0 40 40" fill="none">
+              <Rect width="40" height="40" rx="10" fill="#173B70" />
+              <Path
+                d="M12 29V11L21 23.5V11H27V29L18 16.5V29H12Z"
+                fill="#FFFFFF"
+              />
+              <Circle cx="27" cy="12" r="3.2" fill="#2563EB" />
+            </Svg>
           </View>
 
-          {connectionStatus && (
-            <View
-              style={[
-                styles.statusBadge,
-                connectionStatus.ok
-                  ? styles.statusBadgeOk
-                  : connectionStatus.dbConnected === false
-                  ? styles.statusBadgeWarn
-                  : styles.statusBadgeErr,
-              ]}
-            >
-              {connectionStatus.ok ? (
-                <CheckCircle2 size={11} color={THEME.colors.success} style={{ marginRight: 3 }} />
-              ) : (
-                <AlertCircle
-                  size={11}
-                  color={connectionStatus.dbConnected === false ? '#D97706' : THEME.colors.error}
-                  style={{ marginRight: 3 }}
-                />
-              )}
-              <Text
-                style={[
-                  styles.statusBadgeText,
-                  {
-                    color: connectionStatus.ok
-                      ? THEME.colors.success
-                      : connectionStatus.dbConnected === false
-                      ? '#D97706'
-                      : THEME.colors.error,
-                  },
-                ]}
-              >
-                {connectionStatus.ok
-                  ? 'Online'
-                  : connectionStatus.dbConnected === false
-                  ? 'DB Pending'
-                  : 'Offline'}
-              </Text>
-            </View>
-          )}
+          <Text style={styles.brandTitle}>NIYOJAN</Text>
+          <Text style={styles.screenHeading}>Administrator Sign In</Text>
+          <Text style={styles.screenSubtitle}>
+            Self-contained secure administrator authentication for workforce management.
+          </Text>
         </View>
 
-        {/* Admin Avatar & Greeting */}
-        <View style={styles.avatarSection}>
-          <View style={styles.avatarCircle}>
-            <Lock size={28} color={THEME.colors.primaryBlue} />
-          </View>
-          <Text style={styles.greetingTitle}>{adminName}</Text>
-          <Text style={styles.greetingSubtitle}>Enter 4-Digit UPI PIN to unlock</Text>
+        {/* Authorized Admin Notice */}
+        <View style={styles.authorizedNoticeCard}>
+          <ShieldCheck size={18} color={THEME.colors.primaryBlue} />
+          <Text style={styles.authorizedNoticeText}>
+            Single Administrator Instance • Protected by Niyojan Security
+          </Text>
         </View>
 
-        {/* 4-Digit PIN Indicator Dots */}
-        <View style={styles.pinContainer}>
-          <View style={styles.dotsRow}>
-            {Array.from({ length: PIN_LENGTH }).map((_, idx) => {
-              const isFilled = idx < pin.length;
-              const isCurrent = idx === pin.length && !loading;
-              return (
-                <View
-                  key={idx}
-                  style={[
-                    styles.pinDot,
-                    isFilled && styles.pinDotFilled,
-                    isCurrent && styles.pinDotCurrent,
-                    errorMessage ? styles.pinDotError : null,
-                  ]}
-                />
-              );
-            })}
+        {/* Error message */}
+        {errorMessage ? (
+          <View style={styles.errorBanner}>
+            <AlertCircle size={18} color={THEME.colors.danger} />
+            <Text style={styles.errorText}>{errorMessage}</Text>
           </View>
+        ) : null}
 
-          {loading ? (
-            <View style={styles.loadingRow}>
-              <ActivityIndicator size="small" color={THEME.colors.primaryBlue} />
-              <Text style={styles.loadingText}>Verifying PIN...</Text>
-            </View>
-          ) : errorMessage ? (
-            <View style={styles.errorContainer}>
-              <Text style={styles.errorText}>{errorMessage}</Text>
-            </View>
-          ) : (
-            <View style={styles.hintContainer}>
-              <Text style={styles.hintText}>Default PIN: 1234</Text>
-            </View>
-          )}
-        </View>
+        {/* Form Inputs */}
+        <View style={styles.formCard}>
+          {/* Email Input */}
+          <Input
+            label="Administrator Email"
+            value={email}
+            onChangeText={setEmail}
+            placeholder={AUTHORIZED_ADMIN_EMAIL || 'anunay3882@gmail.com'}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            leftIcon={<Mail size={18} color={THEME.colors.secondaryText} />}
+          />
 
-        {/* UPI-Style Numeric Keypad */}
-        <View style={styles.keypad}>
-          {/* Row 1 */}
-          <View style={styles.keyRow}>
-            {['1', '2', '3'].map((digit) => (
-              <TouchableOpacity
-                key={digit}
-                style={styles.keyButton}
-                activeOpacity={0.6}
-                onPress={() => handleKeyPress(digit)}
-                disabled={loading}
-              >
-                <Text style={styles.keyDigitText}>{digit}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          {/* Row 2 */}
-          <View style={styles.keyRow}>
-            {['4', '5', '6'].map((digit) => (
-              <TouchableOpacity
-                key={digit}
-                style={styles.keyButton}
-                activeOpacity={0.6}
-                onPress={() => handleKeyPress(digit)}
-                disabled={loading}
-              >
-                <Text style={styles.keyDigitText}>{digit}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          {/* Row 3 */}
-          <View style={styles.keyRow}>
-            {['7', '8', '9'].map((digit) => (
-              <TouchableOpacity
-                key={digit}
-                style={styles.keyButton}
-                activeOpacity={0.6}
-                onPress={() => handleKeyPress(digit)}
-                disabled={loading}
-              >
-                <Text style={styles.keyDigitText}>{digit}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          {/* Row 4: Clear, 0, Backspace */}
-          <View style={styles.keyRow}>
-            <TouchableOpacity
-              style={[styles.keyButton, styles.keyButtonAction]}
-              activeOpacity={0.6}
-              onPress={handleClear}
-              disabled={loading || pin.length === 0}
-            >
-              <Text style={styles.keyActionText}>CLEAR</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.keyButton}
-              activeOpacity={0.6}
-              onPress={() => handleKeyPress('0')}
-              disabled={loading}
-            >
-              <Text style={styles.keyDigitText}>0</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.keyButton, styles.keyButtonAction]}
-              activeOpacity={0.6}
-              onPress={handleBackspace}
-              disabled={loading || pin.length === 0}
-            >
-              <Delete size={24} color={pin.length > 0 ? THEME.colors.primaryNavy : '#94A3B8'} />
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Footer Actions */}
-        <View style={styles.footerRow}>
-          <TouchableOpacity onPress={() => setShowForgotModal(true)}>
-            <Text style={styles.footerLink}>Forgot PIN?</Text>
-          </TouchableOpacity>
-
-          <Text style={styles.footerSeparator}>•</Text>
-
-          <TouchableOpacity onPress={() => setShowServerSettings(!showServerSettings)}>
-            <Text style={styles.footerLink}>
-              Server: {apiUrl.replace(/^https?:\/\//, '').replace(/\/api\/v1$/, '') || 'Network'}
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Server Connection Accordion / Bottom Sheet */}
-        {showServerSettings && (
-          <View style={styles.serverSettingsCard}>
-            <View style={styles.serverCardHeader}>
-              <Text style={styles.serverCardTitle}>Backend Server Configuration</Text>
-              <TouchableOpacity onPress={() => setShowServerSettings(false)}>
-                <X size={18} color={THEME.colors.secondaryText} />
-              </TouchableOpacity>
-            </View>
-
+          {/* Password Input with Show/Hide toggle */}
+          <View style={styles.passwordWrapper}>
             <Input
-              value={apiUrl}
-              onChangeText={setApiUrl}
-              placeholder="http://192.168.1.X:5000/api/v1"
+              label="Master Password"
+              value={password}
+              onChangeText={setPassword}
+              placeholder="Enter your administrator password"
+              secureTextEntry={!showPassword}
               autoCapitalize="none"
               autoCorrect={false}
-              style={{ fontSize: 13, height: 40 }}
-            />
-
-            {connectionStatus && (
-              <View
-                style={[
-                  styles.testResultBox,
-                  connectionStatus.ok ? styles.testResultOk : styles.testResultErr,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.testResultText,
-                    {
-                      color: connectionStatus.ok ? THEME.colors.success : THEME.colors.error,
-                    },
-                  ]}
+              leftIcon={<Lock size={18} color={THEME.colors.secondaryText} />}
+              rightIcon={
+                <TouchableOpacity
+                  onPress={() => setShowPassword(!showPassword)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  {connectionStatus.message}
-                </Text>
-              </View>
-            )}
-
-            <View style={styles.serverBtnRow}>
-              <Button
-                title="Test & Save"
-                size="sm"
-                loading={testingConnection}
-                onPress={handleTestConnection}
-                style={{ flex: 1, marginRight: 6 }}
-              />
-              <Button
-                title="Auto-Detect IP"
-                size="sm"
-                variant="outline"
-                onPress={handleResetDefaultUrl}
-                style={{ flex: 1, marginLeft: 6 }}
-              />
-            </View>
-          </View>
-        )}
-      </View>
-
-      {/* Forgot PIN Modal */}
-      <Modal visible={showForgotModal} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Info size={24} color={THEME.colors.primaryBlue} />
-              <Text style={styles.modalTitle}>Reset Administrator PIN</Text>
-            </View>
-            <Text style={styles.modalBody}>
-              For single-administrator security, your PIN is managed on your server.
-              {'\n\n'}
-              To reset or change your PIN anytime from your computer terminal, run:
-            </Text>
-            <View style={styles.codeBox}>
-              <Text style={styles.codeText}>npm run admin:set-pin -- 1234</Text>
-            </View>
-            <Text style={styles.modalBodySecondary}>
-              Default setup PIN is: <Text style={{ fontWeight: '700' }}>1234</Text>
-            </Text>
-            <Button
-              title="Got It"
-              onPress={() => setShowForgotModal(false)}
-              style={{ marginTop: 16 }}
+                  {showPassword ? (
+                    <EyeOff size={18} color={THEME.colors.secondaryText} />
+                  ) : (
+                    <Eye size={18} color={THEME.colors.secondaryText} />
+                  )}
+                </TouchableOpacity>
+              }
             />
           </View>
+
+          {/* Forgot Password link */}
+          <TouchableOpacity
+            style={styles.forgotPasswordLink}
+            onPress={() => router.push('/(auth)/forgot-password')}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
+          </TouchableOpacity>
+
+          {/* Sign In Button */}
+          <Button
+            title={loading ? 'Signing In...' : 'Sign In'}
+            onPress={handleSignIn}
+            disabled={loading}
+            style={styles.signInButton}
+          />
         </View>
-      </Modal>
-    </SafeAreaView>
+
+        {/* Security Footer Note */}
+        <View style={styles.footerInfo}>
+          <Text style={styles.footerNote}>
+            Once authenticated, your 4-digit PIN will quickly unlock Niyojan without re-entering your password.
+          </Text>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
+  keyboardAvoid: {
     flex: 1,
-    backgroundColor: THEME.colors.mainBackground,
+    backgroundColor: '#F8FAFD',
   },
-  container: {
-    flex: 1,
-    paddingHorizontal: 24,
-    justifyContent: 'space-between',
-    paddingBottom: 16,
-    paddingTop: 8,
+  scrollContainer: {
+    flexGrow: 1,
+    paddingHorizontal: 20,
+    justifyContent: 'center',
   },
-  topBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  headerArea: {
     alignItems: 'center',
-    paddingVertical: 8,
+    marginBottom: 20,
   },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  logoShadowWrap: {
+    marginBottom: 12,
+    shadowColor: '#173B70',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.15,
+    shadowRadius: 14,
+    elevation: 6,
   },
-  brandText: {
+  brandTitle: {
     fontSize: 18,
     fontWeight: '800',
+    color: '#173B70',
+    letterSpacing: 2,
+    marginBottom: 4,
+  },
+  screenHeading: {
+    fontSize: 24,
+    fontWeight: '800',
     color: THEME.colors.primaryNavy,
-    marginLeft: 6,
-    letterSpacing: 0.5,
+    marginBottom: 4,
   },
-  statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 3,
-    paddingHorizontal: 8,
-    borderRadius: 12,
-  },
-  statusBadgeOk: {
-    backgroundColor: THEME.colors.successBg,
-  },
-  statusBadgeWarn: {
-    backgroundColor: '#FEF3C7',
-  },
-  statusBadgeErr: {
-    backgroundColor: THEME.colors.errorBg,
-  },
-  statusBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  avatarSection: {
-    alignItems: 'center',
-    marginTop: 10,
-    marginBottom: 8,
-  },
-  avatarCircle: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: THEME.colors.softBlueSurface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  greetingTitle: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: THEME.colors.primaryNavy,
-  },
-  greetingSubtitle: {
+  screenSubtitle: {
     fontSize: 13,
     color: THEME.colors.secondaryText,
-    marginTop: 4,
+    textAlign: 'center',
+    maxWidth: 290,
   },
-  pinContainer: {
-    alignItems: 'center',
-    marginVertical: 12,
-    minHeight: 60,
-    justifyContent: 'center',
-  },
-  dotsRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  pinDot: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 2,
-    borderColor: '#CBD5E1',
-    backgroundColor: THEME.colors.white,
-    marginHorizontal: 12,
-  },
-  pinDotFilled: {
-    backgroundColor: THEME.colors.primaryBlue,
-    borderColor: THEME.colors.primaryBlue,
-    transform: [{ scale: 1.15 }],
-  },
-  pinDotCurrent: {
-    borderColor: THEME.colors.primaryBlue,
-  },
-  pinDotError: {
-    borderColor: THEME.colors.error,
-    backgroundColor: THEME.colors.errorBg,
-  },
-  loadingRow: {
+  authorizedNoticeCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 4,
-  },
-  loadingText: {
-    fontSize: 12,
-    color: THEME.colors.primaryBlue,
-    fontWeight: '500',
-    marginLeft: 6,
-  },
-  errorContainer: {
-    backgroundColor: THEME.colors.errorBg,
-    paddingVertical: 4,
-    paddingHorizontal: 12,
+    backgroundColor: THEME.colors.lightBlue,
     borderRadius: 12,
-    marginTop: 2,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    marginBottom: 16,
+    gap: 8,
+    borderWidth: 1,
+    borderColor: '#D8E5FB',
+  },
+  authorizedNoticeText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: THEME.colors.primaryBlue,
+    flex: 1,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FDF2F2',
+    borderWidth: 1,
+    borderColor: '#F8D7DA',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 16,
+    gap: 10,
   },
   errorText: {
-    fontSize: 12,
-    color: THEME.colors.error,
-    fontWeight: '600',
-  },
-  hintContainer: {
-    marginTop: 2,
-  },
-  hintText: {
-    fontSize: 12,
-    color: '#94A3B8',
+    fontSize: 12.5,
+    color: THEME.colors.danger,
+    flex: 1,
     fontWeight: '500',
   },
-  keypad: {
-    width: '100%',
-    paddingHorizontal: 10,
-    marginBottom: 8,
-  },
-  keyRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginBottom: 14,
-  },
-  keyButton: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: THEME.colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  keyButtonAction: {
-    backgroundColor: '#F8FAFC',
-    borderColor: 'transparent',
-    elevation: 0,
-    shadowOpacity: 0,
-  },
-  keyDigitText: {
-    fontSize: 26,
-    fontWeight: '600',
-    color: THEME.colors.primaryNavy,
-  },
-  keyActionText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: THEME.colors.secondaryText,
-    letterSpacing: 0.5,
-  },
-  footerRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingVertical: 6,
-  },
-  footerLink: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: THEME.colors.primaryBlue,
-  },
-  footerSeparator: {
-    marginHorizontal: 10,
-    color: '#CBD5E1',
-  },
-  serverSettingsCard: {
-    backgroundColor: THEME.colors.white,
-    borderRadius: THEME.radius.card,
-    padding: 16,
-    marginTop: 8,
+  formCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 20,
     borderWidth: 1,
     borderColor: THEME.colors.border,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
+    ...THEME.shadows.card,
   },
-  serverCardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
+  passwordWrapper: {
+    marginTop: 4,
   },
-  serverCardTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: THEME.colors.primaryNavy,
-  },
-  testResultBox: {
-    padding: 8,
-    borderRadius: 6,
-    marginVertical: 6,
-  },
-  testResultOk: {
-    backgroundColor: THEME.colors.successBg,
-  },
-  testResultErr: {
-    backgroundColor: THEME.colors.errorBg,
-  },
-  testResultText: {
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  serverBtnRow: {
-    flexDirection: 'row',
+  forgotPasswordLink: {
+    alignSelf: 'flex-end',
     marginTop: 6,
+    marginBottom: 18,
   },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  modalContent: {
-    backgroundColor: THEME.colors.white,
-    borderRadius: THEME.radius.card,
-    padding: 22,
-    width: '100%',
-    maxWidth: 360,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: THEME.colors.primaryNavy,
-    marginLeft: 8,
-  },
-  modalBody: {
+  forgotPasswordText: {
     fontSize: 13,
-    color: THEME.colors.primaryText,
-    lineHeight: 18,
-  },
-  codeBox: {
-    backgroundColor: '#F1F5F9',
-    borderRadius: 8,
-    padding: 10,
-    marginVertical: 10,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  codeText: {
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-    fontSize: 13,
-    color: THEME.colors.primaryBlue,
     fontWeight: '600',
-    textAlign: 'center',
+    color: THEME.colors.primaryBlue,
   },
-  modalBodySecondary: {
+  signInButton: {
+    width: '100%',
+    backgroundColor: THEME.colors.primaryBlue,
+  },
+  footerInfo: {
+    marginTop: 20,
+    alignItems: 'center',
+    paddingHorizontal: 12,
+  },
+  footerNote: {
     fontSize: 12,
     color: THEME.colors.secondaryText,
-    marginTop: 4,
+    textAlign: 'center',
+    lineHeight: 17,
   },
 });

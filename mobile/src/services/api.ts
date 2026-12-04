@@ -8,8 +8,21 @@ const CUSTOM_API_URL_KEY = 'niyojan_custom_api_url';
 
 let cachedAccessToken: string | null = null;
 let cachedRefreshToken: string | null = null;
+let customTokenProvider: (() => Promise<string | null>) | null = null;
+
+export function setAuthTokenProvider(provider: (() => Promise<string | null>) | null) {
+  customTokenProvider = provider;
+}
 
 export async function getStoredAccessToken(): Promise<string | null> {
+  if (customTokenProvider) {
+    try {
+      const providerToken = await customTokenProvider();
+      if (providerToken) return providerToken;
+    } catch {
+      // Fall through to SecureStore
+    }
+  }
   if (cachedAccessToken) return cachedAccessToken;
   try {
     const token = await SecureStore.getItemAsync(ACCESS_TOKEN_KEY);

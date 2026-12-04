@@ -10,18 +10,13 @@ import { PAYMENT_METHODS, WORKER_TRANSACTION_TYPES, ATTENDANCE_STATUS } from '..
 
 describe('Validation Schemas', () => {
   describe('passwordSchema', () => {
-    it('accepts strong password with >= 10 chars, uppercase, lowercase, number, and special character', () => {
-      const result = passwordSchema.safeParse('SecurePass123!');
+    it('accepts password with >= 6 characters', () => {
+      const result = passwordSchema.safeParse('Pass123');
       expect(result.success).toBe(true);
     });
 
-    it('rejects short passwords (< 10 chars)', () => {
-      const result = passwordSchema.safeParse('Pass1!');
-      expect(result.success).toBe(false);
-    });
-
-    it('rejects passwords without numbers or special chars', () => {
-      const result = passwordSchema.safeParse('PasswordOnlyNoNumber');
+    it('rejects short passwords (< 6 chars)', () => {
+      const result = passwordSchema.safeParse('12345');
       expect(result.success).toBe(false);
     });
   });

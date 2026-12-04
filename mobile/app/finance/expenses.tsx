@@ -179,7 +179,7 @@ export default function ExpensesScreen() {
             { paddingBottom: bottomPadding },
             expenses.length === 0 && { flex: 1 },
           ]}
-          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} />}
+          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { refetch(); }} />}
           ListEmptyComponent={
             <EmptyState
               title="No Expenses Found"

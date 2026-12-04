@@ -117,7 +117,7 @@ export default function WorkersScreen() {
             workers.length === 0 && { flex: 1 },
           ]}
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} />}
+          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { refetch(); }} />}
           renderItem={({ item }) => {
             const designationName =
               typeof item.designationId === 'object'

@@ -3,6 +3,7 @@ export interface IAdmin {
   name: string;
   email: string;
   role: string;
+  clerkUserId?: string;
   isActive: boolean;
   createdAt: string;
 }

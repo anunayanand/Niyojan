@@ -7,9 +7,9 @@ async function resetAdminPassword() {
   const args = process.argv.slice(2);
   const newPassword = args[0];
 
-  if (!newPassword || newPassword.length < 10) {
-    console.error('Error: Please provide a new password of at least 10 characters.');
-    console.error('Usage: npm run admin:reset-password -- "YourNewSecurePassword123!"');
+  if (!newPassword || newPassword.length < 6) {
+    console.error('Error: Please provide a new password of at least 6 characters.');
+    console.error('Usage: npm run admin:reset-password -- "YourNewPassword123"');
     process.exit(1);
   }
 
