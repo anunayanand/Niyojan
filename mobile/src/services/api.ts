@@ -86,26 +86,14 @@ export async function setCustomApiUrl(url: string): Promise<void> {
   }
 }
 
+const PRODUCTION_API_URL = 'https://niyojan-eig0.onrender.com/api/v1';
+
 export function resolveDefaultApiUrl(): string {
   if (process.env.EXPO_PUBLIC_API_URL) {
     return process.env.EXPO_PUBLIC_API_URL;
   }
 
-  // When running via Expo Go or Dev Client on Android/iOS, extract PC host IP automatically
-  const hostUri = Constants.expoConfig?.hostUri;
-  if (hostUri) {
-    const ip = hostUri.split(':')[0];
-    if (ip && ip !== 'localhost' && ip !== '127.0.0.1') {
-      return `http://${ip}:5000/api/v1`;
-    }
-  }
-
-  // Android standard emulator fallback
-  if (Platform.OS === 'android') {
-    return 'http://10.0.2.2:5000/api/v1';
-  }
-
-  return 'http://localhost:5000/api/v1';
+  return PRODUCTION_API_URL;
 }
 
 export async function getActiveApiBaseUrl(): Promise<string> {
