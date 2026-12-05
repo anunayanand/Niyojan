@@ -45,7 +45,24 @@ export function createApp() {
     }
 
     try {
-      const upstream = await axios.get(apkUrl, {
+      let targetUrl = apkUrl;
+
+      // If configured URL is an Expo build page, try resolving the direct .apk artifact URL
+      if (targetUrl.includes('expo.dev/') && targetUrl.includes('/builds/')) {
+        const pageResp = await axios.get<string>(targetUrl, {
+          responseType: 'text',
+          maxRedirects: 10,
+          timeout: 15000,
+        });
+        const match = String(pageResp.data || '').match(
+          /https:\/\/expo\.dev\/artifacts\/eas\/[^"'\s\\<>]+\.apk/i
+        );
+        if (match && match[0]) {
+          targetUrl = match[0];
+        }
+      }
+
+      const upstream = await axios.get(targetUrl, {
         responseType: 'stream',
         maxRedirects: 10,
         timeout: 60000,
