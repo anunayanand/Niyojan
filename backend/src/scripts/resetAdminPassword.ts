@@ -21,6 +21,7 @@ async function resetAdminPassword() {
     if (!admin) {
       console.error('[Emergency Reset] No administrator found to reset password for.');
       process.exit(1);
+      return;
     }
 
     console.log(`[Emergency Reset] Found administrator: ${admin.email}`);

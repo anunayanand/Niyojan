@@ -21,6 +21,7 @@ async function setAdminPin() {
     if (!admin) {
       console.error('[PIN Setup] No administrator account found in database. Run npm run seed:admin first.');
       process.exit(1);
+      return;
     }
 
     console.log(`[PIN Setup] Setting UPI-style PIN for administrator: ${admin.email}`);
