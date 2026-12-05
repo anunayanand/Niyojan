@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { invalidateOperationalQueries } from '../../src/utils/queryInvalidation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   User,
@@ -105,8 +106,7 @@ export default function WorkerProfileScreen() {
         body: JSON.stringify({ isActive }),
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['worker-summary', id] });
-      queryClient.invalidateQueries({ queryKey: ['workers-list'] });
+      invalidateOperationalQueries(queryClient);
     },
   });
 

@@ -16,6 +16,7 @@ import { Input } from '../../components/Input';
 import { Button } from '../../components/Button';
 import { apiRequest } from '../../src/services/api';
 import { IExpenseCategory } from '../../src/types';
+import { invalidateOperationalQueries } from '../../src/utils/queryInvalidation';
 
 export default function AddExpenseScreen() {
   const router = useRouter();
@@ -52,9 +53,7 @@ export default function AddExpenseScreen() {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['expenses-summary'] });
-      queryClient.invalidateQueries({ queryKey: ['finance-summary'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      invalidateOperationalQueries(queryClient);
       Alert.alert('Success', 'Expense recorded successfully');
       router.back();
     },

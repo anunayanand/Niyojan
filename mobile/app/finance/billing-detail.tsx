@@ -16,6 +16,7 @@ import { Input } from '../../components/Input';
 import { Button } from '../../components/Button';
 import { apiRequest } from '../../src/services/api';
 import { generateCompanyBillingStatementHtml, exportOrSharePdf } from '../../src/services/pdf';
+import { invalidateOperationalQueries } from '../../src/utils/queryInvalidation';
 
 export default function BillingDetailScreen() {
   const router = useRouter();
@@ -77,8 +78,7 @@ export default function BillingDetailScreen() {
       }),
     onSuccess: (res) => {
       setGeneratedDraft(res.data);
-      queryClient.invalidateQueries({ queryKey: ['billing-list'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      invalidateOperationalQueries(queryClient);
     },
     onError: (err: any) => {
       setErrorMessage(err.message || 'Failed to generate billing draft');
@@ -91,9 +91,7 @@ export default function BillingDetailScreen() {
         method: 'POST',
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['billing-list'] });
-      queryClient.invalidateQueries({ queryKey: ['finance-summary'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      invalidateOperationalQueries(queryClient);
       Alert.alert('Finalized', 'Billing period successfully locked and finalized');
       router.back();
     },

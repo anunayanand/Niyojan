@@ -2,20 +2,22 @@ import React, { useState, useEffect } from 'react';
 import { AppState, AppStateStatus, View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useSecurityStore } from '../src/store/securityStore';
 import { useAuthStore } from '../src/store/authStore';
 import { OpeningAnimationScreen } from '../components/OpeningAnimationScreen';
 import { FloatingBottomNavigation } from '../components/FloatingBottomNavigation';
 import { SyncService } from '../src/services/syncService';
+import { invalidateOperationalQueries } from '../src/utils/queryInvalidation';
 import '../global.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       retry: 1,
-      staleTime: 1000 * 60, // 1 minute
+      staleTime: 0,
+      refetchOnMount: 'always',
     },
   },
 });
@@ -45,8 +47,10 @@ function NavigationGuard() {
       'change',
       async (nextAppState: AppStateStatus) => {
         if (nextAppState === 'background' || nextAppState === 'inactive') {
+          focusManager.setFocused(false);
           handleAppBackground();
         } else if (nextAppState === 'active') {
+          focusManager.setFocused(true);
           const didLock = await handleAppResume();
           if (didLock && hasCompletedOpeningAnimation) {
             router.replace('/(auth)/app-lock');
@@ -68,9 +72,17 @@ function NavigationGuard() {
   // 4. Periodic Background Sync when unlocked & authenticated
   useEffect(() => {
     if (!isLocked && securityState === 'AUTHENTICATED') {
-      SyncService.syncPendingQueue().catch(() => {});
+      SyncService.syncPendingQueue()
+        .then((res) => {
+          if (res?.synced > 0) invalidateOperationalQueries(queryClient);
+        })
+        .catch(() => {});
       const interval = setInterval(() => {
-        SyncService.syncPendingQueue().catch(() => {});
+        SyncService.syncPendingQueue()
+          .then((res) => {
+            if (res?.synced > 0) invalidateOperationalQueries(queryClient);
+          })
+          .catch(() => {});
       }, 30000);
       return () => clearInterval(interval);
     }

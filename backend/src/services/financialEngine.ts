@@ -157,12 +157,12 @@ export class FinancialEngine {
     startDate?: string,
     endDate?: string
   ): Promise<IFinancialDashboardSummary> {
-    // 1. Company Revenue Earned (Attendance marked as billable or finalized billing)
+    // 1. Company Revenue Earned (Finalized billing, or billable attendance / receipts if not yet finalized)
     const finalizedBillings = await BillingPeriod.find({
       status: { $in: [BILLING_STATUSES.FINALIZED, BILLING_STATUSES.PARTIALLY_PAID, BILLING_STATUSES.PAID] },
     });
 
-    const revenueEarnedPaise = finalizedBillings.reduce(
+    const finalizedRevenuePaise = finalizedBillings.reduce(
       (sum, b) => sum + (b.totalAmountPaise || 0),
       0
     );
@@ -174,14 +174,24 @@ export class FinancialEngine {
 
     const allocations = await PaymentAllocation.find();
     const allocatedReceiptsPaise = allocations.reduce((sum, a) => sum + (a.allocatedAmountPaise || 0), 0);
-    const companyReceivablesPaise = Math.max(0, revenueEarnedPaise - allocatedReceiptsPaise);
 
-    // 3. Worker Wages Accrued (All attendance wages recorded)
+    // 3. Worker Wages Accrued & Attendance Billable (All attendance records)
     const allAttendance = await Attendance.find();
+    const attendanceBillablePaise = allAttendance.reduce(
+      (sum, att) => sum + ((att as any).companyBillablePaise || 0),
+      0
+    );
     const workerWagesAccruedPaise = allAttendance.reduce(
       (sum, att) => sum + (att.workerWagePaise || 0),
       0
     );
+
+    const revenueEarnedPaise =
+      finalizedRevenuePaise > 0
+        ? Math.max(finalizedRevenuePaise, companyReceiptsPaise)
+        : Math.max(attendanceBillablePaise, companyReceiptsPaise);
+
+    const companyReceivablesPaise = Math.max(0, revenueEarnedPaise - allocatedReceiptsPaise);
 
     // 4. Worker Payments and Advances
     const allWorkerTransactions = await WorkerTransaction.find();

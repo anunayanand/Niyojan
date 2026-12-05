@@ -17,6 +17,7 @@ import { Input } from '../../components/Input';
 import { Button } from '../../components/Button';
 import { apiRequest } from '../../src/services/api';
 import { IBillingPeriod } from '../../src/types';
+import { invalidateOperationalQueries } from '../../src/utils/queryInvalidation';
 
 export default function RecordReceiptScreen() {
   const router = useRouter();
@@ -79,10 +80,7 @@ export default function RecordReceiptScreen() {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['finance-summary'] });
-      queryClient.invalidateQueries({ queryKey: ['receipts-list'] });
-      queryClient.invalidateQueries({ queryKey: ['billing-list'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      invalidateOperationalQueries(queryClient);
       Alert.alert('Success', 'Company payment receipt successfully recorded');
       router.back();
     },

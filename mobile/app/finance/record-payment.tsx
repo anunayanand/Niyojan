@@ -17,6 +17,7 @@ import { Input } from '../../components/Input';
 import { Button } from '../../components/Button';
 import { apiRequest } from '../../src/services/api';
 import { IWorker } from '../../src/types';
+import { invalidateOperationalQueries } from '../../src/utils/queryInvalidation';
 
 export default function RecordPaymentScreen() {
   const router = useRouter();
@@ -67,9 +68,7 @@ export default function RecordPaymentScreen() {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['worker-summary', selectedWorkerId] });
-      queryClient.invalidateQueries({ queryKey: ['worker-transactions-list'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      invalidateOperationalQueries(queryClient);
       Alert.alert('Success', 'Payment successfully recorded in ledger');
       router.back();
     },

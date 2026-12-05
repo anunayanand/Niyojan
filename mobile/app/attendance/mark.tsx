@@ -13,6 +13,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CheckCheck, Check, Clock, X, RefreshCw } from 'lucide-react-native';
 import { THEME } from '../../src/constants/theme';
+import { invalidateOperationalQueries } from '../../src/utils/queryInvalidation';
 import { Header } from '../../components/Header';
 import { DateSelector } from '../../components/DateSelector';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -79,8 +80,7 @@ export default function MarkAttendanceScreen() {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['attendance-date', selectedDate] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      invalidateOperationalQueries(queryClient);
     },
   });
 
@@ -109,8 +109,7 @@ export default function MarkAttendanceScreen() {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['attendance-date', selectedDate] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      invalidateOperationalQueries(queryClient);
     },
   });
 

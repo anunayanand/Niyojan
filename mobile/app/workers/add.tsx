@@ -18,6 +18,7 @@ import { Input } from '../../components/Input';
 import { Button } from '../../components/Button';
 import { apiRequest } from '../../src/services/api';
 import { IDesignation } from '../../src/types';
+import { invalidateOperationalQueries } from '../../src/utils/queryInvalidation';
 
 export default function AddWorkerScreen() {
   const router = useRouter();
@@ -116,8 +117,7 @@ export default function AddWorkerScreen() {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['workers-list'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      invalidateOperationalQueries(queryClient);
       Alert.alert('Success', 'Worker created successfully');
       router.back();
     },

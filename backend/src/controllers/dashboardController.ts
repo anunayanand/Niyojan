@@ -111,10 +111,14 @@ export class DashboardController {
         });
         const billingPaise = billings.reduce((sum, b) => sum + (b.totalAmountPaise || 0), 0);
 
-        // Attendance wages
+        // Attendance wages & billable
         const attendance = await Attendance.find({
           date: { $gte: startOfMonth, $lte: endOfMonth },
         });
+        const attendanceBillablePaise = attendance.reduce(
+          (sum, a) => sum + ((a as any).companyBillablePaise || 0),
+          0
+        );
         const wagesPaise = attendance.reduce((sum, a) => sum + (a.workerWagePaise || 0), 0);
 
         // Company Receipts
@@ -135,7 +139,11 @@ export class DashboardController {
         });
         const expensePaise = expenses.reduce((sum, e) => sum + (e.amountPaise || 0), 0);
 
-        const grossMarginPaise = billingPaise - wagesPaise;
+        const effectiveBillingPaise =
+          billingPaise > 0
+            ? Math.max(billingPaise, receiptsPaise)
+            : Math.max(attendanceBillablePaise, receiptsPaise);
+        const grossMarginPaise = effectiveBillingPaise - wagesPaise;
         const netProfitPaise = grossMarginPaise - expensePaise;
 
         trends.push({
