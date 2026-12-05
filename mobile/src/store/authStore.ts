@@ -8,6 +8,7 @@ import {
   apiRequest,
 } from '../services/api';
 import { ProfileMediaService } from '../services/profileMediaService';
+import { clearLocalDatabaseCache } from '../database/sqlite';
 import { IAdmin } from '../types';
 
 const ADMIN_NAME_LOCAL_KEY = 'niyojan_admin_name_local';
@@ -231,6 +232,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
     } finally {
       await clearStoredTokens();
+      await clearLocalDatabaseCache();
       set({ admin: null, accessToken: null, isAuthenticated: false, isLoading: false });
     }
   },

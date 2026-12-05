@@ -104,11 +104,13 @@ export default function LoginScreen() {
         {/* Header with Niyojan Logo */}
         <View style={styles.headerArea}>
           <View style={styles.logoShadowWrap}>
-            <Image
-              source={require('../../assets/images/logo.png')}
-              style={{ width: 76, height: 76, borderRadius: 18 }}
-              resizeMode="contain"
-            />
+            <View style={{ width: 76, height: 76, borderRadius: 20, overflow: 'hidden', backgroundColor: '#FFFFFF' }}>
+              <Image
+                source={require('../../assets/images/logo.png')}
+                style={{ width: '100%', height: '100%' }}
+                resizeMode="cover"
+              />
+            </View>
           </View>
 
           <Text style={styles.brandTitle}>NIYOJAN</Text>
@@ -187,7 +189,7 @@ export default function LoginScreen() {
           <Button
             title={loading ? 'Signing In...' : 'Sign In'}
             onPress={handleSignIn}
-            disabled={loading}
+            loading={loading}
             style={styles.signInButton}
           />
         </View>

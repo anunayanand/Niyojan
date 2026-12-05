@@ -111,11 +111,13 @@ export const OpeningAnimationScreen: React.FC<OpeningAnimationScreenProps> = ({
       {/* Centered App Logo */}
       <Animated.View style={[styles.logoWrapper, logoAnimatedStyle]}>
         <View style={styles.iconShadowContainer}>
-          <Image
-            source={require('../assets/images/logo.png')}
-            style={{ width: 96, height: 96, borderRadius: 22 }}
-            resizeMode="contain"
-          />
+          <View style={{ width: 96, height: 96, borderRadius: 24, overflow: 'hidden', backgroundColor: '#FFFFFF' }}>
+            <Image
+              source={require('../assets/images/logo.png')}
+              style={{ width: '100%', height: '100%' }}
+              resizeMode="cover"
+            />
+          </View>
         </View>
       </Animated.View>
 

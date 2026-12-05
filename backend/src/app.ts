@@ -1,6 +1,7 @@
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
+import axios from 'axios';
 import routes from './routes';
 import { apiRateLimiter } from './middleware/rateLimiter';
 import { errorHandler } from './middleware/errorHandler';
@@ -27,6 +28,60 @@ export function createApp() {
       timestamp: new Date().toISOString(),
       tip: isDbReady ? undefined : 'Please check MONGODB_URI in backend/.env',
     });
+  });
+
+  // APK Download endpoint: streams APK from APK_DOWNLOAD_URL as Niyojan.apk
+  app.get('/download', async (req, res) => {
+    const apkUrl = (process.env.APK_DOWNLOAD_URL || '').trim();
+    if (!apkUrl) {
+      res.status(503).json({
+        success: false,
+        error: {
+          code: 'APK_URL_NOT_CONFIGURED',
+          message: 'APK_DOWNLOAD_URL is not configured on the server.',
+        },
+      });
+      return;
+    }
+
+    try {
+      const upstream = await axios.get(apkUrl, {
+        responseType: 'stream',
+        maxRedirects: 10,
+        timeout: 60000,
+      });
+
+      res.setHeader('Content-Disposition', 'attachment; filename="Niyojan.apk"');
+      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+      if (upstream.headers['content-length']) {
+        res.setHeader('Content-Length', String(upstream.headers['content-length']));
+      }
+
+      upstream.data.on('error', (streamErr: Error) => {
+        console.error('[APK Download Stream Error]', streamErr.message);
+        if (!res.headersSent) {
+          res.status(502).json({
+            success: false,
+            error: { code: 'APK_STREAM_FAILED', message: 'Failed to stream APK file' },
+          });
+        } else {
+          res.end();
+        }
+      });
+
+      upstream.data.pipe(res);
+    } catch (err: any) {
+      console.error('[APK Download Error]', err?.message || err);
+      if (!res.headersSent) {
+        res.status(502).json({
+          success: false,
+          error: {
+            code: 'APK_DOWNLOAD_FAILED',
+            message: 'Unable to fetch APK from the configured URL.',
+          },
+        });
+      }
+    }
   });
 
   // API v1 routes

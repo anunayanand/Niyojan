@@ -174,7 +174,7 @@ export default function ForgotPasswordScreen() {
               <Button
                 title={loading ? 'Sending Request...' : 'Send Recovery Token'}
                 onPress={handleRequestCode}
-                disabled={loading}
+                loading={loading}
                 style={styles.actionButton}
               />
             </>
@@ -210,7 +210,7 @@ export default function ForgotPasswordScreen() {
               <Button
                 title={loading ? 'Resetting...' : 'Reset Password & Proceed'}
                 onPress={handleResetPassword}
-                disabled={loading}
+                loading={loading}
                 style={styles.actionButton}
               />
             </>

@@ -103,7 +103,7 @@ export default function PinRecoveryScreen() {
         <Button
           title={loading ? 'Preparing Reauthentication...' : 'Reauthenticate with Master Password'}
           onPress={handleProceedToReauth}
-          disabled={loading}
+          loading={loading}
           style={styles.primaryButton}
         />
 

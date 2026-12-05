@@ -79,10 +79,15 @@ export const Button: React.FC<ButtonProps> = ({
       {...props}
     >
       {loading ? (
-        <ActivityIndicator
-          size="small"
-          color={variant === 'outline' || variant === 'secondary' ? THEME.colors.primaryNavy : '#FFFFFF'}
-        />
+        <>
+          <ActivityIndicator
+            size="small"
+            color={variant === 'outline' || variant === 'secondary' ? THEME.colors.primaryNavy : '#FFFFFF'}
+          />
+          <Text style={[styles.textBase, getTextStyle(), { marginLeft: 8 }]}>
+            {title}
+          </Text>
+        </>
       ) : (
         <>
           {icon}

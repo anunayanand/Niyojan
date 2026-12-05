@@ -89,11 +89,13 @@ export default function AdminSetupScreen() {
       >
         <View style={styles.headerArea}>
           <View style={styles.logoShadowWrap}>
-            <Image
-              source={require('../../assets/images/logo.png')}
-              style={{ width: 72, height: 72, borderRadius: 18 }}
-              resizeMode="contain"
-            />
+            <View style={{ width: 76, height: 76, borderRadius: 20, overflow: 'hidden', backgroundColor: '#FFFFFF' }}>
+              <Image
+                source={require('../../assets/images/logo.png')}
+                style={{ width: '100%', height: '100%' }}
+                resizeMode="cover"
+              />
+            </View>
           </View>
 
           <Text style={styles.brandTitle}>NIYOJAN</Text>
@@ -175,7 +177,7 @@ export default function AdminSetupScreen() {
           <Button
             title={loading ? 'Creating Account...' : 'Create Account & Continue'}
             onPress={handleSetup}
-            disabled={loading}
+            loading={loading}
             style={styles.submitButton}
           />
         </View>
