@@ -51,6 +51,20 @@ export function createApp() {
         timeout: 60000,
       });
 
+      const contentType = String(upstream.headers['content-type'] || '').toLowerCase();
+      if (contentType.includes('text/html')) {
+        upstream.data.destroy();
+        res.status(502).json({
+          success: false,
+          error: {
+            code: 'APK_URL_IS_HTML',
+            message:
+              'APK_DOWNLOAD_URL returned an HTML webpage instead of an .apk binary. Set APK_DOWNLOAD_URL to the direct .apk artifact URL (e.g. https://expo.dev/artifacts/eas/...apk).',
+          },
+        });
+        return;
+      }
+
       res.setHeader('Content-Disposition', 'attachment; filename="Niyojan.apk"');
       res.setHeader('Content-Type', 'application/vnd.android.package-archive');
       if (upstream.headers['content-length']) {

@@ -25,7 +25,7 @@ export default function DownloadPage() {
   const isAvailable = Boolean(DOWNLOAD_CONFIG.apkUrl);
 
   return (
-    <section className="bg-surface-bg pt-28 pb-16 sm:pt-32 sm:pb-24">
+    <section className="bg-surface-bg pt-32 pb-16 sm:pt-36 sm:pb-24">
       <PageContainer>
         <SectionHeading
           eyebrow="Android Application"
@@ -52,7 +52,7 @@ export default function DownloadPage() {
               </Badge>
             </div>
 
-            <div className="mt-6 grid grid-cols-2 gap-3 rounded-2xl border border-border bg-surface-bg p-4 text-xs sm:grid-cols-3">
+            <div className="clay-inset mt-6 grid grid-cols-2 gap-3 p-4 text-xs sm:grid-cols-3">
               <div>
                 <p className="text-secondary-text">Version</p>
                 <p className="mt-0.5 font-bold text-navy">{DOWNLOAD_CONFIG.appVersion}</p>
@@ -83,14 +83,14 @@ export default function DownloadPage() {
                 label="Download Niyojan.apk"
                 size="lg"
                 directDownload
-                className="flex-1"
+                className="w-full sm:flex-1"
               />
               <Link
                 href="/demo/"
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-border bg-white px-5 text-sm font-semibold text-navy hover:bg-light-blue"
+                className="clay-btn-secondary inline-flex min-h-[48px] w-full items-center justify-center gap-2 px-5 py-3 text-sm font-semibold sm:w-auto"
               >
-                Try Web Demo
-                <ArrowRight className="h-4 w-4" />
+                <span>Try Web Demo</span>
+                <ArrowRight className="h-4 w-4 text-primary" />
               </Link>
             </div>
 
