@@ -214,7 +214,21 @@ export class ExpenseController {
 
   static async getCategories(req: Request, res: Response): Promise<void> {
     try {
-      const categories = await ExpenseCategory.find().sort({ name: 1 });
+      let categories = await ExpenseCategory.find().sort({ name: 1 });
+      if (categories.length === 0) {
+        const defaults = [
+          'Materials',
+          'Fuel',
+          'Travel',
+          'Tools',
+          'Equipment',
+          'Food',
+          'Office',
+          'Miscellaneous',
+        ].map((name) => ({ name, isDefault: true }));
+        await ExpenseCategory.insertMany(defaults, { ordered: false }).catch(() => {});
+        categories = await ExpenseCategory.find().sort({ name: 1 });
+      }
       res.status(200).json({
         success: true,
         data: categories,

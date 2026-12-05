@@ -195,10 +195,10 @@ function NavigationGuard() {
         />
       </Stack>
 
-      {/* Global Floating Bottom Navigation on all authenticated screens */}
+      {/* Global Floating Bottom Navigation on main tab screens only */}
       {hasCompletedOpeningAnimation &&
       securityState === 'AUTHENTICATED' &&
-      segments[0] !== '(auth)' ? (
+      segments[0] === '(tabs)' ? (
         <FloatingBottomNavigation />
       ) : null}
 

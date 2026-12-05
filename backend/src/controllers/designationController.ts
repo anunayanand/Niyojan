@@ -3,10 +3,60 @@ import { Designation, Worker } from '../models';
 import { AuthenticatedRequest } from '../middleware/authMiddleware';
 import { AuditService } from '../services/auditService';
 
+const DEFAULT_DESIGNATIONS = [
+  {
+    name: 'Helper',
+    defaultCompanyDailyRatePaise: 70000,
+    defaultWorkerDailyWagePaise: 55000,
+    description: 'General site helper',
+    isActive: true,
+  },
+  {
+    name: 'Mason',
+    defaultCompanyDailyRatePaise: 110000,
+    defaultWorkerDailyWagePaise: 85000,
+    description: 'Masonry and brickwork specialist',
+    isActive: true,
+  },
+  {
+    name: 'Electrician',
+    defaultCompanyDailyRatePaise: 120000,
+    defaultWorkerDailyWagePaise: 95000,
+    description: 'Electrical wiring and fixtures',
+    isActive: true,
+  },
+  {
+    name: 'Plumber',
+    defaultCompanyDailyRatePaise: 115000,
+    defaultWorkerDailyWagePaise: 90000,
+    description: 'Plumbing and pipefitting',
+    isActive: true,
+  },
+  {
+    name: 'Carpenter',
+    defaultCompanyDailyRatePaise: 110000,
+    defaultWorkerDailyWagePaise: 85000,
+    description: 'Shuttering and woodwork',
+    isActive: true,
+  },
+  {
+    name: 'Welder',
+    defaultCompanyDailyRatePaise: 120000,
+    defaultWorkerDailyWagePaise: 90000,
+    description: 'Fabrication and welding',
+    isActive: true,
+  },
+];
+
 export class DesignationController {
   static async list(req: Request, res: Response): Promise<void> {
     try {
-      const designations = await Designation.find().sort({ name: 1 }).lean();
+      let designations = await Designation.find().sort({ name: 1 }).lean();
+
+      if (designations.length === 0) {
+        await Designation.insertMany(DEFAULT_DESIGNATIONS, { ordered: false }).catch(() => {});
+        designations = await Designation.find().sort({ name: 1 }).lean();
+      }
 
       // Aggregate worker counts for each designation
       const workerCounts = await Worker.aggregate([
